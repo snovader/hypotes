@@ -8,8 +8,6 @@ export default defineConfig({
         'dist',
         // Yarn writes these in a format of its own
         '**/package.json',
-        // Prose wrapped by hand
-        '**/*.md',
         // Whose lines end in CRLF, which it tests
         'test/fixtures/crlf.ts'
     ],
