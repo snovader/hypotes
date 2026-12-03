@@ -16,14 +16,15 @@ updates:
       # pins: a change of Vitest's packages moves it, by hand
       - dependency-name: "@sinonjs/fake-timers"
     groups:
-      # oxlint requires a version of oxlint-tsgolint, and oxfmt and oxc-parser
-      # are released with it
+      # oxfmt and oxc-parser are released with oxlint. tsrs, which runs its
+      # type-aware rules, comes from oxc's maintainers, and speaks the same
+      # protocol as oxlint-tsgolint
       "oxc":
         patterns:
           - "oxc-parser"
           - "oxfmt"
           - "oxlint"
-          - "oxlint-tsgolint"
+          - "tsrs"
       # snovader/tooling's configurations, which a change of formatting or of
       # rules can need in step
       "snovader":

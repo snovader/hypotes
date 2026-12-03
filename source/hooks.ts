@@ -45,7 +45,12 @@ export function beforeAll(fn: Hook<HookContext>, timeout?: number): void {
 
 /** Runs the hook after the suite's tests */
 export function afterAll(fn: AfterHook<HookContext>, timeout?: number): void {
-    nodeTest.after(async context => void (await fn(context)), { timeout });
+    nodeTest.after(
+        async context => {
+            await fn(context);
+        },
+        { timeout }
+    );
 }
 
 /** Runs the hook before each of the suite's tests, and its cleanup after it */
@@ -66,9 +71,12 @@ export function beforeEach(fn: Hook<TestContext>, timeout?: number): void {
 
 /** Runs the hook after each of the suite's tests */
 export function afterEach(fn: AfterHook<TestContext>, timeout?: number): void {
-    nodeTest.afterEach(async context => void (await callEach(context, fn)), {
-        timeout
-    });
+    nodeTest.afterEach(
+        async context => {
+            await callEach(context, fn);
+        },
+        { timeout }
+    );
 }
 
 /**
