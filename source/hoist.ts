@@ -45,35 +45,35 @@ import {
 type MagicString = MagicStringModule.MagicString;
 
 interface Span {
-    readonly start: number;
-    readonly end: number;
+    start: number;
+    end: number;
 }
 
 /** A call of a method of `vi` that mocks */
 interface Call {
-    readonly method: string;
-    readonly node: Oxc.CallExpression;
+    method: string;
+    node: Oxc.CallExpression;
 }
 
 /** A statement at the module's top level that calls `vi` to hoist */
 interface Hoisted {
-    readonly statement: Span;
-    readonly call: Oxc.CallExpression;
+    statement: Span;
+    call: Oxc.CallExpression;
 }
 
 /** `export { a } from`, rather than an export of the module's own */
 type ExportFrom = Oxc.ExportNamedDeclaration & {
-    readonly source: Oxc.StringLiteral;
+    source: Oxc.StringLiteral;
 };
 
 /** A statement that loads another module, for its exports or to run it */
 type Load = ExportFrom | Oxc.ExportAllDeclaration | Oxc.ImportDeclaration;
 
 interface Dependencies {
-    readonly MagicString: typeof MagicStringModule.MagicString;
-    readonly SourceMap: typeof MagicStringModule.SourceMap;
-    readonly parseSync: typeof Oxc.parseSync;
-    readonly Visitor: typeof Oxc.Visitor;
+    MagicString: typeof MagicStringModule.MagicString;
+    SourceMap: typeof MagicStringModule.SourceMap;
+    parseSync: typeof Oxc.parseSync;
+    Visitor: typeof Oxc.Visitor;
 }
 
 /**
@@ -305,8 +305,8 @@ function hoistedStatements(program: Oxc.Program): Hoisted[] {
  * variables
  */
 function checkTopLevel(
-    calls: readonly Call[],
-    hoisted: readonly Hoisted[],
+    calls: Call[],
+    hoisted: Hoisted[],
     code: string,
     path: string
 ): void {
@@ -350,11 +350,7 @@ function locationOf(code: string, offset: number): string {
  * resolves it from the module, and returns where they are.
  * `import('./a.ts')`, which types a mock's factory, is `'./a.ts'`.
  */
-function resolvePaths(
-    s: MagicString,
-    calls: readonly Call[],
-    code: string
-): Span[] {
+function resolvePaths(s: MagicString, calls: Call[], code: string): Span[] {
     const paths: Span[] = [];
     for (const { method, node } of calls) {
         const [path] = node.arguments;
@@ -388,8 +384,8 @@ function resolvePaths(
  */
 function wrapDynamicImports(
     s: MagicString,
-    imports: readonly Span[],
-    paths: readonly Span[]
+    imports: Span[],
+    paths: Span[]
 ): void {
     for (const { start, end } of imports) {
         if (paths.some(path => start >= path.start && end <= path.end)) {
@@ -409,7 +405,7 @@ function wrapDynamicImports(
 function hoist(
     s: MagicString,
     program: Oxc.Program,
-    hoisted: readonly Hoisted[],
+    hoisted: Hoisted[],
     code: string,
     path: string
 ): void {
@@ -471,7 +467,7 @@ function isConverted(
 }
 
 /** Throws if `vi` comes from an import that would follow the mocks */
-function checkVi(loads: readonly Load[], path: string): void {
+function checkVi(loads: Load[], path: string): void {
     for (const node of loads) {
         if (node.type !== 'ImportDeclaration') {
             continue;
@@ -497,11 +493,7 @@ function checkVi(loads: readonly Load[], path: string): void {
  * Throws for `export * from`, which names its exports only by loading the
  * module, so it can't follow the mocks, as a dynamic import does
  */
-function checkExportAll(
-    loads: readonly Load[],
-    code: string,
-    path: string
-): void {
+function checkExportAll(loads: Load[], code: string, path: string): void {
     for (const node of loads) {
         if (node.type === 'ExportAllDeclaration' && node.exported == null) {
             throw new SyntaxError(

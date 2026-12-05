@@ -127,7 +127,7 @@ const DEFAULT_CONFIG: FakeTimersConfig = {
 };
 
 /** The timers that Node runs on itself, which stay real unless they're named */
-const NODE_INTERNAL: readonly FakeMethod[] = ['nextTick', 'queueMicrotask'];
+const NODE_INTERNAL: FakeMethod[] = ['nextTick', 'queueMicrotask'];
 
 const require = createRequire(import.meta.url);
 const realNow = Date.now;

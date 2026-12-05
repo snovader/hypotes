@@ -17,8 +17,8 @@
  * template's strings and values
  */
 export function parseTable(
-    strings: readonly string[],
-    values: readonly unknown[]
+    strings: string[],
+    values: unknown[]
 ): Array<Record<string, unknown>> {
     const columns = headerOf(strings).split('|');
     const count = Math.floor(values.length / columns.length);
@@ -32,7 +32,7 @@ export function parseTable(
 }
 
 /** The first line of the template's text, without spaces */
-function headerOf(strings: readonly string[]): string {
+function headerOf(strings: string[]): string {
     const text = strings.join('').trim();
     const end = text.indexOf('\n');
     const line = end === -1 ? text : text.slice(0, end);
@@ -45,8 +45,8 @@ function headerOf(strings: readonly string[]): string {
  * Vitest does: a later column of the same name replaces an earlier one
  */
 function rowAt(
-    columns: readonly string[],
-    values: readonly unknown[],
+    columns: string[],
+    values: unknown[],
     index: number
 ): Record<string, unknown> {
     const row: Record<string, unknown> = {};

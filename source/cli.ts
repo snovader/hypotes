@@ -84,13 +84,13 @@ class UsageError extends Error {
 
 interface Arguments {
     /** The patterns of each `--project` */
-    readonly projects: readonly string[];
+    projects: string[];
     /** The other arguments, in order, which are node's */
-    readonly rest: readonly string[];
-    readonly help: boolean;
+    rest: string[];
+    help: boolean;
 }
 
-function parseArguments(args: readonly string[]): Arguments {
+function parseArguments(args: string[]): Arguments {
     const projects: string[] = [];
     const rest: string[] = [];
     let help = false;
@@ -125,7 +125,7 @@ function isPattern(argument: string): boolean {
 }
 
 /** Whether the arguments have the flag, with a value or without */
-function hasFlag(args: readonly string[], flag: string): boolean {
+function hasFlag(args: string[], flag: string): boolean {
     return args.some(
         argument => argument === flag || argument.startsWith(`${flag}=`)
     );
@@ -133,16 +133,16 @@ function hasFlag(args: readonly string[], flag: string): boolean {
 
 interface Separated {
     /** Node's flags, in order */
-    readonly flags: readonly string[];
+    flags: string[];
     /** The files and patterns of files, in order */
-    readonly patterns: readonly string[];
+    patterns: string[];
 }
 
 /**
  * Node's flags among the arguments, apart from what names files: the
  * arguments without a leading `-`, and each one after a `--`, as in Node
  */
-function separate(rest: readonly string[]): Separated {
+function separate(rest: string[]): Separated {
     const end = rest.indexOf(SEPARATOR);
     const before = end === -1 ? rest : rest.slice(0, end);
     const after = end === -1 ? [] : rest.slice(end + 1);
@@ -158,10 +158,10 @@ function separate(rest: readonly string[]): Separated {
  * patterns
  */
 function selectFiles(
-    projects: readonly string[],
-    patterns: readonly string[],
+    projects: string[],
+    patterns: string[],
     cwd: string
-): readonly string[] {
+): string[] {
     const testFiles = new TestFiles(cwd, new ProjectFilter(projects));
     const named =
         patterns.length === 0
@@ -184,10 +184,10 @@ function selectFiles(
 
 /** The files and patterns that Node runs: the default pattern, if none is named */
 function filesToRun(
-    projects: readonly string[],
-    patterns: readonly string[],
+    projects: string[],
+    patterns: string[],
     cwd: string
-): readonly string[] {
+): string[] {
     if (projects.length > 0) {
         return selectFiles(projects, patterns, cwd);
     }
@@ -248,7 +248,7 @@ function follow(node: ChildProcess): void {
     });
 }
 
-function startFailure(error: unknown, args: readonly string[]): string {
+function startFailure(error: unknown, args: string[]): string {
     const code = (error as { code?: unknown }).code;
 
     return code === 'E2BIG' || code === 'ENAMETOOLONG'
@@ -261,7 +261,7 @@ function startFailure(error: unknown, args: readonly string[]): string {
  * project that are named one by one can exceed: the system then refuses to
  * start it.
  */
-function start(args: readonly string[]): ChildProcess {
+function start(args: string[]): ChildProcess {
     try {
         return spawn(process.execPath, args, { stdio: 'inherit' }).on(
             'error',

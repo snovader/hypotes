@@ -46,14 +46,14 @@ export const DEFAULT_PATTERN = '**/*.{test,spec}.?(c|m)[jt]s?(x)';
 
 /** A project as `--project` selects it under a working directory */
 interface Scope {
-    readonly name: string;
+    name: string;
     /**
      * The project's directory from the working directory, with `/`, or
      * empty for the project that the working directory itself is in
      */
-    readonly directory: string;
+    directory: string;
     /** The absolute path of the project's directory, which may be above the working directory */
-    readonly root: string;
+    root: string;
 }
 
 function isInside(directory: string, ancestor: string): boolean {
@@ -88,7 +88,7 @@ export class TestFiles {
      * as patterns of their paths from the working directory, in order. A
      * file that no package with a name is above is in no project.
      */
-    matching(patterns: readonly string[]): string[] {
+    matching(patterns: string[]): string[] {
         return globSync([...patterns], { cwd: this.#cwd, exclude: EXCLUDED })
             .filter(file => {
                 const project = this.#projects.of(resolve(this.#cwd, file));
@@ -172,7 +172,7 @@ export class TestFiles {
      * Whether a pattern of the project's directory names its files, and no
      * others: each project inside it is selected too
      */
-    #isWhole({ directory }: Scope, scopes: readonly Scope[]): boolean {
+    #isWhole({ directory }: Scope, scopes: Scope[]): boolean {
         return scopes
             .filter(scope => isInside(scope.directory, directory))
             .every(scope => this.#filter.matches(scope.name));

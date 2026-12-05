@@ -26,7 +26,7 @@ const ATTRIBUTE = /\$([$\p{ID_Continue}.]+)/gu;
  */
 export function formatTitle(
     template: string,
-    items: readonly unknown[],
+    items: unknown[],
     index: number
 ): string {
     const indexed = formatIndex(template, index);
@@ -65,7 +65,7 @@ function formatIndex(template: string, index: number): string {
  * Puts a minus before each `%f` whose value is -0 or a negative NaN, which
  * `%f` prints without its sign
  */
-function signZeroes(template: string, items: readonly unknown[]): string {
+function signZeroes(template: string, items: unknown[]): string {
     let signed = template;
 
     for (const [index] of (template.match(/%f/g) ?? []).entries()) {
@@ -82,7 +82,7 @@ function signZeroes(template: string, items: readonly unknown[]): string {
 }
 
 /** Replaces `$name` with the property of the row, or of its element */
-function formatAttributes(text: string, items: readonly unknown[]): string {
+function formatAttributes(text: string, items: unknown[]): string {
     const isObjectItem = isObject(items[0]);
 
     return text.replaceAll(ATTRIBUTE, (_, key: string) => {

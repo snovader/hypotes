@@ -37,22 +37,22 @@ const ESCAPE = '\u001B[';
 
 interface RunOptions {
     /** Whether Node prints colours, which it doesn't to this pipe unless told to */
-    readonly colors?: boolean;
+    colors?: boolean;
     /** node:test's `--test-isolation` */
-    readonly isolation?: 'none' | 'process';
+    isolation?: 'none' | 'process';
     /** node:test's `--test-name-pattern`, which runs the tests that it matches */
-    readonly namePattern?: string;
+    namePattern?: string;
     /** The reporter's path or URL, which is `hypotes/reporter` unless given */
-    readonly reporter?: string;
+    reporter?: string;
     /** A module to preload, as `hypotes/register` */
-    readonly preload?: string;
+    preload?: string;
     /**
      * The variables that GitHub Actions sets, which the run has none of
      * unless given, whether or not these tests run there
      */
-    readonly github?: {
-        readonly GITHUB_ACTIONS?: string;
-        readonly GITHUB_STEP_SUMMARY?: string;
+    github?: {
+        GITHUB_ACTIONS?: string;
+        GITHUB_STEP_SUMMARY?: string;
     };
 }
 
@@ -61,7 +61,7 @@ interface RunOptions {
  * each duration as `0ms`: node:test runs no files from a test file's
  */
 async function report(
-    files: readonly string[],
+    files: string[],
     {
         colors = false,
         isolation = 'process',
@@ -421,7 +421,7 @@ const END = { type: 'test:summary', data: { duration_ms: 5 } } as unknown as Tes
  * node:test calls it, without the colours that it has where this process
  * prints them, as it does when the run's results go to a terminal
  */
-async function print(events: readonly TestEvent[]): Promise<string> {
+async function print(events: TestEvent[]): Promise<string> {
     const chunks = await Array.fromAsync(reporter(Readable.from(events)));
 
     return stripVTControlCharacters(chunks.join(''));

@@ -61,7 +61,7 @@ function describe(error: unknown): string {
  * or one that tells of each in its message, which is all that some of
  * node:test's reporters print
  */
-function failureOf(errors: readonly unknown[]): unknown {
+function failureOf(errors: unknown[]): unknown {
     if (errors.length === 1) {
         return errors[0];
     }
@@ -91,7 +91,7 @@ async function unawaitedErrors(test: RunningTest): Promise<unknown[]> {
 /** Calls each callback in turn, as the current test, and gives their errors */
 async function callAll(
     test: RunningTest,
-    callbacks: readonly TestCallback[]
+    callbacks: TestCallback[]
 ): Promise<unknown[]> {
     const context = test.context();
     const errors: unknown[] = [];

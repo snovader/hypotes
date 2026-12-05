@@ -7,11 +7,11 @@ function table(
     strings: TemplateStringsArray,
     ...values: unknown[]
 ): Array<Record<string, unknown>> {
-    return parseTable(strings, values);
+    return parseTable([...strings], values);
 }
 
 /** A template's strings, of the columns' names and then a row on each line */
-function stringsOf(names: readonly string[], count: number): string[] {
+function stringsOf(names: string[], count: number): string[] {
     const strings = [`\n    ${names.join(' | ')}\n    `];
     for (let index = 1; index <= count; index++) {
         strings.push(index % names.length === 0 ? '\n    ' : ' | ');

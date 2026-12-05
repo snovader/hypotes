@@ -216,7 +216,7 @@ function describeDiff(actual: unknown, expected: unknown): string | undefined {
 }
 
 /** How many lines both start with */
-function commonStart(a: readonly string[], b: readonly string[]): number {
+function commonStart(a: string[], b: string[]): number {
     const length = Math.min(a.length, b.length);
     let count = 0;
     while (count < length && a[count] === b[count]) {
@@ -227,11 +227,7 @@ function commonStart(a: readonly string[], b: readonly string[]): number {
 }
 
 /** How many lines both end with, after the `start` that both start with */
-function commonEnd(
-    a: readonly string[],
-    b: readonly string[],
-    start: number
-): number {
+function commonEnd(a: string[], b: string[], start: number): number {
     const length = Math.min(a.length, b.length) - start;
     let count = 0;
     while (

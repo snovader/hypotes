@@ -22,7 +22,7 @@ const real = {
 const delays = fc.array(fc.integer({ min: 1, max: 1000 }), { maxLength: 8 });
 
 /** Sets a timer for each delay, and returns the delays of those that ran */
-function setTimers(delays: readonly number[]): number[] {
+function setTimers(delays: number[]): number[] {
     const ran: number[] = [];
     for (const delay of delays) {
         setTimeout(() => ran.push(delay), delay);

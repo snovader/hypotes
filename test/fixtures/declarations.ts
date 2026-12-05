@@ -42,6 +42,17 @@ it.for([[1, 2]])(
     }
 );
 
+// Vitest takes readonly rows, such as a constant's that tests share
+const ROWS = [[3, 'c']] as const;
+
+it.each(ROWS)('each takes readonly rows, %i and %s', (count, text) => {
+    expect([count, text]).toEqual([3, 'c']);
+});
+
+it.for(ROWS)('for takes readonly rows, [%i, %s]', row => {
+    expect(row).toEqual([3, 'c']);
+});
+
 it.each`
     a    | b    | sum
     ${1} | ${2} | ${3}

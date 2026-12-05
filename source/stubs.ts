@@ -49,7 +49,7 @@ export interface StubsAPI<Vi> {
     unstubAllEnvs(): Vi;
 }
 
-const BOOLEAN_ENVS: ReadonlySet<string> = new Set(['PROD', 'DEV', 'SSR']);
+const BOOLEAN_ENVS = new Set<string>(['PROD', 'DEV', 'SSR']);
 
 /**
  * The members of `vi` that stub globals and environment variables, which

@@ -10,17 +10,17 @@ import { fileURLToPath } from 'node:url';
 /** A position in a file, with its line and column from 1 */
 export interface Position {
     /** The file's absolute path */
-    readonly file: string;
-    readonly line: number;
-    readonly column: number;
+    file: string;
+    line: number;
+    column: number;
 }
 
 /** An error's stack, apart */
 export interface ParsedStack {
     /** What comes before the frames: the error's name and its message */
-    readonly head: string;
+    head: string;
     /** The frames in the project's own code, from the innermost */
-    readonly frames: readonly Position[];
+    frames: Position[];
 }
 
 /**

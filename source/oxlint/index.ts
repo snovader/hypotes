@@ -21,8 +21,8 @@ import {
 import type { Rule } from './types.ts';
 
 export interface Plugin {
-    readonly meta: { readonly name: string };
-    readonly rules: Readonly<Record<string, Rule>>;
+    meta: { name: string };
+    rules: Record<string, Rule>;
 }
 
 const plugin: Plugin = {

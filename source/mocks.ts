@@ -41,9 +41,9 @@ export type MockFactoryWithHelper<M = unknown> = (
 ) => Awaitable<Partial<M>>;
 
 /** A mocked module's exports, by name */
-type Exports = Readonly<Record<string, unknown>>;
+type Exports = Record<string, unknown>;
 
-type Outcome = { readonly exports: Exports } | { readonly error: unknown };
+type Outcome = { exports: Exports } | { error: unknown };
 
 type NextResolve = (
     specifier: string,
@@ -78,7 +78,7 @@ const DRIVE = /^[a-z]:/i;
  * The mocks whose factories run the code that reads this, or started it: an
  * import from a factory doesn't wait for that factory, which waits for it
  */
-const running = new AsyncLocalStorage<ReadonlySet<ModuleMock>>();
+const running = new AsyncLocalStorage<Set<ModuleMock>>();
 
 /** Imports the original of a mocked module */
 function importOriginal<T>(url: string): Promise<T> {

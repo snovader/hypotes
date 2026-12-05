@@ -11,14 +11,14 @@ function toRegExp(pattern: string): RegExp {
 
 /** Selects projects by the patterns of `--project` */
 export class ProjectFilter {
-    readonly #included: readonly RegExp[];
-    readonly #excluded: readonly RegExp[];
+    readonly #included: RegExp[];
+    readonly #excluded: RegExp[];
 
     /**
      * Of patterns such as `@acme/api`, `@acme/*` and `!@acme/web`. A
      * pattern that is empty, or only `!`, matches no project.
      */
-    constructor(patterns: readonly string[]) {
+    constructor(patterns: string[]) {
         const excluded = patterns.filter(pattern => pattern.startsWith('!'));
         const included = patterns.filter(pattern => !pattern.startsWith('!'));
 

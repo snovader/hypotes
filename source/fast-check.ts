@@ -42,7 +42,7 @@ export interface PropAPI {
 
 type AnyPredicate = (...values: unknown[]) => Awaitable<boolean | void>;
 type Arbitraries =
-    | ReadonlyArray<fc.Arbitrary<unknown>>
+    | Array<fc.Arbitrary<unknown>>
     | Record<string, fc.Arbitrary<unknown>>;
 
 /** `it` and `test`, whose modifiers, such as `skip`, have `prop` too */
@@ -83,7 +83,7 @@ function assertProperty(
 ): Promise<void> | undefined {
     const values = Array.isArray(arbitraries)
         ? arbitraries
-        : [fc.record(arbitraries as Record<string, fc.Arbitrary<unknown>>)];
+        : [fc.record(arbitraries)];
 
     if (
         Object.prototype.toString.call(predicate) === '[object AsyncFunction]'

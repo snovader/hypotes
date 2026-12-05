@@ -31,19 +31,19 @@ import type { Position } from './stack.ts';
 /** A failure, at the position in a file that GitHub shows it on */
 export interface Annotation {
     /** The file's absolute path */
-    readonly file: string;
-    readonly line: number;
-    readonly column: number;
-    readonly title: string;
-    readonly message: string;
+    file: string;
+    line: number;
+    column: number;
+    title: string;
+    message: string;
 }
 
 /** How many files or tests had each result */
 export interface Stats {
-    readonly failed: number;
-    readonly passed: number;
-    readonly skipped: number;
-    readonly todo: number;
+    failed: number;
+    passed: number;
+    skipped: number;
+    todo: number;
 }
 
 const SUMMARY_TITLE = 'hypotes Test Report';
@@ -157,7 +157,7 @@ export class GitHubActions {
     }
 
     /** The first frame the runner can attach to the checkout, or the declaration */
-    position(frames: readonly Position[], declared: Position): Position {
+    position(frames: Position[], declared: Position): Position {
         const workspace = this.#workspace;
         if (!workspace) {
             return frames[0] ?? declared;
