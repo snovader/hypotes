@@ -35,7 +35,7 @@ export type PollFunction<T> = (options: {
 }) => Awaitable<T>;
 
 /** A matcher of a chai assertion */
-type Matcher = (this: object, ...args: readonly unknown[]) => unknown;
+type Matcher = (this: object, ...args: unknown[]) => unknown;
 
 /** The test of an assertion, of which a poll needs only its callbacks */
 interface PollTask {
@@ -43,7 +43,7 @@ interface PollTask {
 }
 
 /** The matchers that a poll has no use for, which Vitest rejects by name */
-const UNSUPPORTED: ReadonlySet<string> = new Set([
+const UNSUPPORTED = new Set<string>([
     'matchSnapshot',
     'toMatchSnapshot',
     'toMatchInlineSnapshot',
@@ -107,13 +107,13 @@ function raceWith<T>(
 
 /** What a poll calls, and for how long */
 interface Poll {
-    readonly assertion: object;
-    readonly fn: PollFunction<unknown>;
-    readonly matcher: Matcher;
-    readonly args: readonly unknown[];
-    readonly interval: number;
-    readonly timeout: number;
-    readonly clock: FakeClock;
+    assertion: object;
+    fn: PollFunction<unknown>;
+    matcher: Matcher;
+    args: unknown[];
+    interval: number;
+    timeout: number;
+    clock: FakeClock;
 }
 
 /**

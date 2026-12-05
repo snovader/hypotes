@@ -5,8 +5,8 @@ import { describe, it } from 'node:test';
 
 /** Types, which Node strips, and leaves each position below where it was */
 interface Operands {
-    readonly actual: number;
-    readonly expected: number;
+    actual: number;
+    expected: number;
 }
 
 describe('outer', () => {

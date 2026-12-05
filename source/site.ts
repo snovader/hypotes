@@ -8,9 +8,9 @@ import { compileFunction } from 'node:vm';
 
 /** Where a test or a suite was declared */
 export interface Site {
-    readonly scriptName: string;
-    readonly lineNumber: number;
-    readonly columnNumber: number;
+    scriptName: string;
+    lineNumber: number;
+    columnNumber: number;
 }
 
 /** node:test's `it` or `describe` */

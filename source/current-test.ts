@@ -26,11 +26,11 @@ export type TestCallback = (context: TestContext) => Awaitable<unknown>;
  */
 export interface TestContext extends NodeTestContext {
     /** `expect`, as the package exports it: it knows the test that runs */
-    readonly expect: Expect;
+    expect: Expect;
     /** `onTestFinished`, for this test */
-    readonly onTestFinished: (callback: TestCallback, timeout?: number) => void;
+    onTestFinished: (callback: TestCallback, timeout?: number) => void;
     /** `onTestFailed`, for this test */
-    readonly onTestFailed: (callback: TestCallback, timeout?: number) => void;
+    onTestFailed: (callback: TestCallback, timeout?: number) => void;
 }
 
 /**
@@ -38,9 +38,9 @@ export interface TestContext extends NodeTestContext {
  * serialize
  */
 export interface RecordedError {
-    readonly message: string;
-    readonly name?: string;
-    readonly stack?: string;
+    message: string;
+    name?: string;
+    stack?: string;
 }
 
 interface ExpectResult {
@@ -234,7 +234,7 @@ export class RunningTest {
      * The promises of the `.resolves` and `.rejects` assertions that are
      * still to settle, which the test's function may not have awaited
      */
-    pendingAssertions(): ReadonlyArray<Promise<unknown>> {
+    pendingAssertions(): Array<Promise<unknown>> {
         return this.#task.promises ?? [];
     }
 }

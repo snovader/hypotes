@@ -43,111 +43,82 @@ type Role = 'describe' | 'expect' | 'test' | 'vi';
 
 /** A call that declares a test or a describe block */
 interface Declaration {
-    readonly call: CallExpression;
-    readonly kind: 'describe' | 'test';
+    call: CallExpression;
+    kind: 'describe' | 'test';
     /** The name that its module exports the declarer under, as `it` */
-    readonly name: string;
+    name: string;
     /**
      * The variants and factories that it declares through, such as `skip`
      * and `each` in `it.skip.each(rows)()`
      */
-    readonly members: readonly StaticMemberExpression[];
+    members: StaticMemberExpression[];
 }
 
 /** A name and the module that it's imported from */
 interface Import {
-    readonly source: string;
-    readonly name: string;
+    source: string;
+    name: string;
 }
 
 /** Members of `it`, `test`, `describe` and `suite` that are called as they are */
-const VARIANTS: ReadonlySet<string> = new Set([
-    'fails',
-    'only',
-    'skip',
-    'todo'
-]);
+const VARIANTS = new Set<string>(['fails', 'only', 'skip', 'todo']);
 
 /**
  * Members of `it`, `test`, `describe` and `suite` that return the function
  * that declares, as `it.each(rows)` does
  */
-const FACTORIES: ReadonlySet<string> = new Set([
-    'each',
-    'for',
-    'prop',
-    'runIf',
-    'skipIf'
-]);
+const FACTORIES = new Set<string>(['each', 'for', 'prop', 'runIf', 'skipIf']);
 
 /**
  * Members of `it`, `test`, `describe` and `suite` that return the function
  * that declares for a table in a template literal, as `` it.each`table` ``
  * does
  */
-const TABLE_FACTORIES: ReadonlySet<string> = new Set(['each', 'for']);
+const TABLE_FACTORIES = new Set<string>(['each', 'for']);
 
 /** Imported hooks whose callback receives the running test's context */
-const TEST_HOOKS: ReadonlySet<string> = new Set([
+const TEST_HOOKS = new Set<string>([
     'beforeEach',
     'afterEach',
     'onTestFinished',
     'onTestFailed'
 ]);
 
-const CONTEXT_HOOKS: ReadonlySet<string> = new Set([
-    'onTestFinished',
-    'onTestFailed'
-]);
+const CONTEXT_HOOKS = new Set<string>(['onTestFinished', 'onTestFailed']);
 
 /** Members between `expect()` and its matcher */
-const MODIFIERS: ReadonlySet<string> = new Set(['not', 'rejects', 'resolves']);
+const MODIFIERS = new Set<string>(['not', 'rejects', 'resolves']);
 
 /** Modifiers whose matchers return promises */
-const ASYNC_MODIFIERS: ReadonlySet<string> = new Set(['rejects', 'resolves']);
+const ASYNC_MODIFIERS = new Set<string>(['rejects', 'resolves']);
 
 /**
  * Members of `expect` that start an assertion, as it does, such as
  * `expect.soft(actual)`
  */
-const EXPECT_MEMBERS: ReadonlySet<string> = new Set(['poll', 'soft']);
+const EXPECT_MEMBERS = new Set<string>(['poll', 'soft']);
 
 /** Members of `expect` that start an assertion whose matchers return promises */
-const ASYNC_EXPECT_MEMBERS: ReadonlySet<string> = new Set(['poll']);
+const ASYNC_EXPECT_MEMBERS = new Set<string>(['poll']);
 
 /** Matchers of one value, for which others may say more */
-const EQUALITY_MATCHERS: ReadonlySet<string> = new Set([
-    'toBe',
-    'toEqual',
-    'toStrictEqual'
-]);
+const EQUALITY_MATCHERS = new Set<string>(['toBe', 'toEqual', 'toStrictEqual']);
 
-const NOT: ReadonlySet<string> = new Set(['not']);
+const NOT = new Set<string>(['not']);
 
-const LENGTH: ReadonlySet<string> = new Set(['length']);
+const LENGTH = new Set<string>(['length']);
 
 /** Matchers that take what the error should be, which they may leave out */
-const THROW_MATCHERS: ReadonlySet<string> = new Set([
-    'toThrow',
-    'toThrowError'
-]);
+const THROW_MATCHERS = new Set<string>(['toThrow', 'toThrowError']);
 
 /** The methods of a promise that take callbacks, and return another */
-const PROMISE_METHODS: ReadonlySet<string> = new Set([
-    'catch',
-    'finally',
-    'then'
-]);
+const PROMISE_METHODS = new Set<string>(['catch', 'finally', 'then']);
 
 /** The methods of `vi` whose calls `hypotes/register` hoists */
-const HOISTED_METHODS: ReadonlySet<string> = new Set([
-    'hoisted',
-    'mock',
-    'unmock'
-]);
+const HOISTED_METHODS = new Set<string>(['hoisted', 'mock', 'unmock']);
 
 /** The methods of `vi` that do what hoisted ones do, where they're called */
-const UNHOISTED: ReadonlyMap<string, string> = new Map([
+const UNHOISTED = new Map<string, string>([
     ['mock', 'doMock'],
     ['unmock', 'doUnmock']
 ]);
@@ -160,24 +131,24 @@ const TYPESCRIPT = /\.[cm]?tsx?$/;
  * after it, such as `.not`, and its matcher
  */
 interface ExpectChain {
-    readonly expect: CallExpression;
+    expect: CallExpression;
     /** `.poll`, if the chain starts with `expect.poll()` */
-    readonly poll: StaticMemberExpression | undefined;
-    readonly modifiers: readonly StaticMemberExpression[];
+    poll: StaticMemberExpression | undefined;
+    modifiers: StaticMemberExpression[];
     /** `.toBe`, if the chain names a matcher */
-    readonly matcher: StaticMemberExpression | undefined;
+    matcher: StaticMemberExpression | undefined;
     /** `.toBe(expected)`, if the chain calls its matcher */
-    readonly matcherCall: CallExpression | undefined;
+    matcherCall: CallExpression | undefined;
 }
 
 /** A chain that calls toBe(), toEqual() or toStrictEqual() */
 interface Comparison extends ExpectChain {
-    readonly matcher: StaticMemberExpression;
-    readonly matcherCall: CallExpression;
+    matcher: StaticMemberExpression;
+    matcherCall: CallExpression;
 }
 
 /** The modules that declare tests, which hypotes declares them through */
-const TEST_MODULES: ReadonlySet<string> = new Set([
+const TEST_MODULES = new Set<string>([
     'node:test',
     'hypotes',
     'hypotes/fast-check'
@@ -264,7 +235,7 @@ function isStaticMember(node: Node | null): node is StaticMemberExpression {
 /** Whether a node is a member that one of the names names */
 function isNamedMember(
     node: Node,
-    names: ReadonlySet<string>
+    names: Set<string>
 ): node is StaticMemberExpression {
     return isStaticMember(node) && names.has(node.property.name);
 }
@@ -272,7 +243,7 @@ function isNamedMember(
 /** The member of a node after it, as `.not` is of `expect(actual)` */
 function memberAfter(
     node: Node,
-    names?: ReadonlySet<string>
+    names?: Set<string>
 ): StaticMemberExpression | undefined {
     const { parent } = node;
     if (!isStaticMember(parent) || parent.object !== node) {
@@ -618,7 +589,7 @@ function comparisonOf(
     return { ...chain, matcher, matcherCall };
 }
 
-function hasModifier(chain: ExpectChain, names: ReadonlySet<string>): boolean {
+function hasModifier(chain: ExpectChain, names: Set<string>): boolean {
     return chain.modifiers.some(modifier => names.has(modifier.property.name));
 }
 
@@ -804,11 +775,11 @@ function returnOf(callback: FunctionExpression): Node | undefined {
 
 /** A title written as a string, or as a template without expressions */
 interface Title {
-    readonly node: Argument;
+    node: Argument;
     /** Its text, with its escapes replaced */
-    readonly cooked: string;
+    cooked: string;
     /** Its text as the source writes it, between its quotes */
-    readonly raw: string;
+    raw: string;
 }
 
 function titleOf(context: Context, call: CallExpression): Title | undefined {

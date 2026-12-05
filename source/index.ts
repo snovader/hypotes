@@ -101,9 +101,10 @@ const mocks = {
     unmock
 };
 
+type Mocks = typeof mocks;
+
 /** `vi`, which the members that Vitest's return `vi` from return */
-export interface Vi
-    extends Readonly<typeof mocks>, StubsAPI<Vi>, TimersAPI<Vi>, WaitAPI {
+export interface Vi extends Mocks, StubsAPI<Vi>, TimersAPI<Vi>, WaitAPI {
     /** Clears the calls and results of every mock */
     clearAllMocks(): Vi;
     /** Clears every mock, and resets its implementation to its original */

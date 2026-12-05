@@ -26,22 +26,22 @@ type SourceMapSegment = MagicStringModule.SourceMapSegment;
 
 /** The fields of a map of one module that chaining reads */
 interface ModuleSourceMap {
-    readonly sources: ReadonlyArray<string | null>;
-    readonly mappings: string;
-    readonly names?: readonly string[];
-    readonly sourceRoot?: string;
-    readonly sourcesContent?: ReadonlyArray<string | null>;
+    sources: Array<string | null>;
+    mappings: string;
+    names?: string[];
+    sourceRoot?: string;
+    sourcesContent?: Array<string | null>;
 }
 
 /** A map of a part of a module, from where the part starts */
 interface Section {
-    readonly offset: { readonly line: number; readonly column: number };
-    readonly map: ModuleSourceMap;
+    offset: { line: number; column: number };
+    map: ModuleSourceMap;
 }
 
 /** A map of a module in sections, each of which maps a part of it */
 interface IndexSourceMap {
-    readonly sections: readonly Section[];
+    sections: Section[];
 }
 
 /** A source map that a hook after `hypotes/register` appended */
@@ -49,13 +49,13 @@ export type IncomingSourceMap = IndexSourceMap | ModuleSourceMap;
 
 /** A module's code, and the inline source map that it ended with, if any */
 export interface MappedCode {
-    readonly code: string;
-    readonly map: IncomingSourceMap | undefined;
+    code: string;
+    map: IncomingSourceMap | undefined;
 }
 
 /** A chained map, decoded, and the `sourceRoot` of its sources, if any */
 export interface ChainedSourceMap extends DecodedSourceMap {
-    readonly sourceRoot?: string;
+    sourceRoot?: string;
 }
 
 /**
@@ -69,10 +69,10 @@ type Lines = number[][];
 
 /** The incoming map, decoded by line, with what its segments index */
 interface MapIndex {
-    readonly lines: Lines;
-    readonly sources: ReadonlyArray<string | null>;
-    readonly sourcesContent: ReadonlyArray<string | null> | undefined;
-    readonly names: readonly string[];
+    lines: Lines;
+    sources: Array<string | null>;
+    sourcesContent: Array<string | null> | undefined;
+    names: string[];
 }
 
 /**
@@ -81,9 +81,9 @@ interface MapIndex {
  * name among the sections'
  */
 interface DecodeOffset {
-    readonly column: number;
-    readonly source: number;
-    readonly name: number;
+    column: number;
+    source: number;
+    name: number;
 }
 
 const STRIDE = 5;
@@ -176,8 +176,8 @@ export function chainSourceMap(
  * is the incoming map's, or its own.
  */
 function chainLine(
-    line: readonly SourceMapSegment[],
-    mapNames: readonly string[],
+    line: SourceMapSegment[],
+    mapNames: string[],
     index: MapIndex,
     sources: IndexedSources,
     names: Names
@@ -490,7 +490,7 @@ function base64Value(code: number): number {
  * The offset in a line's segments of the last segment at or before the
  * column, or -1, by a binary search of the segments, which are in order
  */
-function findSegment(segments: readonly number[], column: number): number {
+function findSegment(segments: number[], column: number): number {
     let low = 0;
     let high = segments.length / STRIDE - 1;
     let found = -1;
@@ -513,13 +513,13 @@ function findSegment(segments: readonly number[], column: number): number {
  * order that they're first referred to
  */
 class IndexedSources {
-    readonly #incoming: ReadonlyArray<string | null>;
+    readonly #incoming: Array<string | null>;
     /** The index of each incoming source among the chained map's, or -1 */
     readonly #indices: Int32Array;
     readonly #values: Array<string | null> = [];
     readonly #incomingIndices: number[] = [];
 
-    constructor(incoming: ReadonlyArray<string | null>) {
+    constructor(incoming: Array<string | null>) {
         this.#incoming = incoming;
         this.#indices = new Int32Array(incoming.length).fill(-1);
     }
@@ -545,7 +545,7 @@ class IndexedSources {
     }
 
     /** The index of each source in the incoming map */
-    indices(): readonly number[] {
+    indices(): number[] {
         return this.#incomingIndices;
     }
 }

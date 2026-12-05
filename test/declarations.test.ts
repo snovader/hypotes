@@ -6,13 +6,13 @@ import { promisify } from 'node:util';
 import { describe, expect, it } from 'hypotes';
 
 interface Result {
-    readonly name: string;
-    readonly passed: boolean;
-    readonly skipped: boolean;
-    readonly todo: boolean;
-    readonly file: string | undefined;
-    readonly line: number | undefined;
-    readonly error: string;
+    name: string;
+    passed: boolean;
+    skipped: boolean;
+    todo: boolean;
+    file: string | undefined;
+    line: number | undefined;
+    error: string;
 }
 
 interface RunOptions {
@@ -20,20 +20,20 @@ interface RunOptions {
      * Whether Node prints colours, as it does to a terminal, or doesn't, as to
      * a file. As this process does, unless set.
      */
-    readonly colors?: boolean;
+    colors?: boolean;
     /** Runs only the tests marked only */
-    readonly only?: boolean;
+    only?: boolean;
     /** Maximum time to wait for the fixture process to exit */
-    readonly timeout?: number;
+    timeout?: number;
     /** Preloads hypotes/register, for module mocks */
-    readonly register?: boolean;
+    register?: boolean;
     /**
      * Preloads a load hook before hypotes/register, so that it runs after it,
      * through its `nextLoad`
      */
-    readonly hook?: string;
+    hook?: string;
     /** Runs with --enable-source-maps, with which node:test maps the sites of tests */
-    readonly sourceMaps?: boolean;
+    sourceMaps?: boolean;
 }
 
 const RESULTS = fileURLToPath(new URL('fixtures/results.ts', import.meta.url));
@@ -146,6 +146,8 @@ describe('declarations', () => {
         'each passes row 1 whole unless every row is an array',
         'each names a with -0',
         'for passes [1, 2] whole, and the context',
+        'each takes readonly rows, 3 and c',
+        'for takes readonly rows, [3, c]',
         'each takes a table, 1 + 2 is 3',
         'each takes a table, 2 + 3 is 5',
         'for takes a table, x',

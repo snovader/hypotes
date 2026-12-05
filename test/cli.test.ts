@@ -28,13 +28,13 @@ function environment(): NodeJS.ProcessEnv {
 }
 
 interface Run {
-    readonly stdout: string;
-    readonly stderr: string;
-    readonly code: number | null;
+    stdout: string;
+    stderr: string;
+    code: number | null;
 }
 
 /** A run of the command in the directory, in another process */
-async function hypotes(args: readonly string[], cwd = PROJECTS): Promise<Run> {
+async function hypotes(args: string[], cwd = PROJECTS): Promise<Run> {
     const child = spawn(process.execPath, [CLI, ...args], { cwd, env: environment() });
     const [stdout, stderr, [code]] = await Promise.all([
         text(child.stdout),

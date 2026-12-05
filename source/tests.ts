@@ -19,26 +19,26 @@ type Awaitable<T> = PromiseLike<T> | T;
  */
 export interface TestOptions {
     /** Milliseconds after which the test fails */
-    readonly timeout?: number;
+    timeout?: number;
     /** Skips it, with the reason if a string */
-    readonly skip?: boolean | string;
+    skip?: boolean | string;
     /**
      * Marks it as to do: it runs, and its failure is reported but doesn't
      * fail the run
      */
-    readonly todo?: boolean | string;
+    todo?: boolean | string;
     /**
      * Runs it, and the others marked only, rather than every test, when
      * `--test-only` is passed or tests run in one process
      */
-    readonly only?: boolean;
+    only?: boolean;
     /** How many of its subtests run at once, or all at once if true */
-    readonly concurrency?: boolean | number;
+    concurrency?: boolean | number;
     /**
      * Passes the test if it fails, and fails it if it passes. A suite's is
      * that of its tests, unless they have their own.
      */
-    readonly fails?: boolean;
+    fails?: boolean;
 }
 
 export type SuiteContext = nodeTest.SuiteContext;
@@ -71,9 +71,12 @@ export type TableRow = any;
  * readonly. The rows of a table in a template literal are objects.
  */
 export interface Each<Result> {
+    // oxlint-disable-next-line snovader/no-readonly-types -- Vitest's rows are readonly, which a test file may pass
     <Row extends readonly unknown[] | [unknown]>(
+        // oxlint-disable-next-line snovader/no-readonly-types -- Vitest's rows are readonly, which a test file may pass
         rows: readonly Row[]
     ): Declare<(...values: [...Row]) => Result>;
+    // oxlint-disable-next-line snovader/no-readonly-types -- Vitest's rows are readonly, which a test file may pass
     <Row>(rows: readonly Row[]): Declare<(row: Row) => Result>;
     (
         strings: TemplateStringsArray,
@@ -88,6 +91,7 @@ export interface Each<Result> {
  */
 export interface For<Context extends unknown[]> {
     <Row>(
+        // oxlint-disable-next-line snovader/no-readonly-types -- Vitest's rows are readonly, which a test file may pass
         rows: readonly Row[]
     ): Declare<(row: Row, ...context: Context) => Awaitable<unknown>>;
     (
@@ -99,11 +103,11 @@ export interface For<Context extends unknown[]> {
 /** The variants of a test or a suite, which apply to any combination */
 export interface Modifiers<API> {
     /** Skips it */
-    readonly skip: API;
+    skip: API;
     /** Runs it, and the others marked only, rather than every test */
-    readonly only: API;
+    only: API;
     /** Marks it as to do */
-    readonly todo: API;
+    todo: API;
     /** Skips it if the condition holds */
     skipIf(condition: unknown): API;
     /** Skips it unless the condition holds */
@@ -114,15 +118,15 @@ export interface Modifiers<API> {
 export interface TestAPI<Extra = unknown>
     extends Declare<TestFunction>, Modifiers<TestAPI<Extra> & Extra> {
     /** Passes it if it fails, and fails it if it passes */
-    readonly fails: TestAPI<Extra> & Extra;
-    readonly each: Each<Awaitable<unknown>>;
-    readonly for: For<[context: TestContext]>;
+    fails: TestAPI<Extra> & Extra;
+    each: Each<Awaitable<unknown>>;
+    for: For<[context: TestContext]>;
 }
 
 /** `describe` and `suite` */
 export interface SuiteAPI extends Declare<SuiteFunction>, Modifiers<SuiteAPI> {
-    readonly each: Each<Awaitable<unknown>>;
-    readonly for: For<[]>;
+    each: Each<Awaitable<unknown>>;
+    for: For<[]>;
 }
 
 /** Declares a test or a suite through node:test, from the site */
@@ -197,11 +201,11 @@ function optionsOf<Fn>(first: Argument<Fn>, second: Argument<Fn>): TestOptions {
 /** What makes the API of `it` differ from the API of `describe` */
 interface Kind<Fn> {
     /** Declares it through node:test */
-    readonly register: Register;
+    register: Register;
     /** The options that each modifier besides the shared ones sets, by name */
-    readonly modifiers: Readonly<Record<string, TestOptions>>;
+    modifiers: Record<string, TestOptions>;
     /** Adds members, such as `prop`, which declare with the same options */
-    readonly extend: (define: Define<Fn>) => object;
+    extend: (define: Define<Fn>) => object;
 }
 
 /**
@@ -261,19 +265,14 @@ function createAPI<Fn>(kind: Kind<Fn>, options: TestOptions): object {
  * strings, and otherwise the cases themselves. As in Vitest, the strings of a
  * template literal without values are its rows.
  */
-function rowsOf(
-    cases: readonly unknown[],
-    values: readonly unknown[]
-): readonly unknown[] {
-    return values.length > 0
-        ? parseTable(cases as readonly string[], values)
-        : cases;
+function rowsOf(cases: unknown[], values: unknown[]): unknown[] {
+    return values.length > 0 ? parseTable(cases as string[], values) : cases;
 }
 
 /** `.each`: spreads the rows if every row is an array */
 function each<Fn>(
     define: Define<Fn>
-): (cases: readonly unknown[], ...values: unknown[]) => Declare<Fn> {
+): (cases: unknown[], ...values: unknown[]) => Declare<Fn> {
     return (cases, ...values) => {
         const rows = rowsOf(cases, values);
 
@@ -304,7 +303,7 @@ function each<Fn>(
 /** `.for`: passes each row whole, and a test's context after it */
 function forEach<Fn>(
     define: Define<Fn>
-): (cases: readonly unknown[], ...values: unknown[]) => Declare<Fn> {
+): (cases: unknown[], ...values: unknown[]) => Declare<Fn> {
     return (cases, ...values) => {
         const rows = rowsOf(cases, values);
 

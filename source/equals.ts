@@ -66,7 +66,7 @@ export const fastEquality: Tester = function (a, b, customTesters) {
  * constructors and tell holes from undefined, rather than `toEqual`, or
  * undefined if they're another matcher's
  */
-function strictnessOf(customTesters: readonly Tester[]): boolean | undefined {
+function strictnessOf(customTesters: Tester[]): boolean | undefined {
     const added = getCustomEqualityTesters();
     if (added.length !== 1 || customTesters[0] !== fastEquality) {
         return undefined;
@@ -189,7 +189,7 @@ function compareObjects(
 /** Whether a key of the object has a value other than undefined, and the other lacks it */
 function hasDefinedKeyMissingFrom(
     object: Record<string, unknown>,
-    keys: readonly string[],
+    keys: string[],
     other: object
 ): boolean {
     for (const key of keys) {

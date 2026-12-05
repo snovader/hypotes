@@ -564,9 +564,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@snovader/oxc-config@npm:^0.4.0":
-  version: 0.4.0
-  resolution: "@snovader/oxc-config@npm:0.4.0"
+"@snovader/oxc-config@npm:^0.5.0":
+  version: 0.5.0
+  resolution: "@snovader/oxc-config@npm:0.5.0"
   peerDependencies:
     hypotes: ^0.3.0
     oxfmt: ^0.81.0
@@ -584,7 +584,7 @@ __metadata:
       optional: true
     tsrs:
       optional: true
-  checksum: 10c0/043513be8b8c3c9d8bb4eb28f6060937643593e57fc87d42f97ca49eb904b80e3eba50380b959e891a4d93e8062f5278ebcdfa74375061952316e5a86f7a43c5
+  checksum: 10c0/c4c36ae3f4e2695d4512290fea7a0f4e962f657cb4582333d6e1aebae6a402b33939806529839aa413d863e4af47bec44deb626c7043a7e0c9f2196e8e7e0114
   languageName: node
   linkType: hard
 
@@ -900,7 +900,7 @@ __metadata:
   resolution: "hypotes@workspace:."
   dependencies:
     "@sinonjs/fake-timers": "npm:15.4.0"
-    "@snovader/oxc-config": "npm:^0.4.0"
+    "@snovader/oxc-config": "npm:^0.5.0"
     "@snovader/tsconfig": "npm:^0.1.0"
     "@types/node": "npm:^26.6.6"
     "@vitest/expect": "npm:^5.1.0"

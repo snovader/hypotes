@@ -25,6 +25,6 @@ describe('formatTitle', () => {
             'a name that goes on past forty characte…'
         ]
     ] as const)('should format %j', (template, items, title) => {
-        expect(formatTitle(template, items, 2)).toBe(title);
+        expect(formatTitle(template, [...items], 2)).toBe(title);
     });
 });

@@ -3,7 +3,7 @@ import { defineConfig } from 'rolldown';
 import packageJson from './package.json' with { type: 'json' };
 
 /** The packages that the package's dependents install, which stay imports */
-const EXTERNAL: readonly string[] = [
+const EXTERNAL: string[] = [
     ...Object.keys(packageJson.dependencies),
     ...Object.keys(packageJson.peerDependencies)
 ];

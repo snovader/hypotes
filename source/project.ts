@@ -6,9 +6,9 @@ import { dirname, join } from 'node:path';
 /** A package that test files belong to */
 export interface Project {
     /** The `name` of its package.json */
-    readonly name: string;
+    name: string;
     /** The directory of its package.json */
-    readonly directory: string;
+    directory: string;
 }
 
 /**

@@ -123,15 +123,15 @@ class Counts {
 /** A test, a suite's hook, or a file that failed */
 interface Failure {
     /** Whether a test failed, rather than a suite or the file itself */
-    readonly isTest: boolean;
+    isTest: boolean;
     /** The names of its suites and its own. None, if it's the file itself. */
-    readonly titles: readonly string[];
-    readonly duration: number;
-    readonly error: string;
+    titles: string[];
+    duration: number;
+    error: string;
     /** What it failed with: what a test threw, or node:test's reason */
-    readonly cause: unknown;
+    cause: unknown;
     /** Where it was declared */
-    readonly declared: Position;
+    declared: Position;
 }
 
 /** Why node:test failed a test, which its error says, as `subtestsFailed` */
@@ -194,7 +194,7 @@ function stackOf(cause: unknown): ParsedStack | undefined {
  */
 function isAggregateError(
     cause: unknown
-): cause is Error & { readonly errors?: unknown } {
+): cause is Error & { errors?: unknown } {
     return (
         cause instanceof AggregateError ||
         (cause instanceof Error && cause.name === 'AggregateError')
@@ -208,7 +208,7 @@ function isAggregateError(
  * without errors, which is annotated itself here, as is an Error that has
  * only the name.
  */
-function errorsOf(cause: unknown): readonly unknown[] {
+function errorsOf(cause: unknown): unknown[] {
     const errors = isAggregateError(cause) ? cause.errors : undefined;
 
     return Array.isArray(errors) && errors.length > 0 ? errors : [cause];
@@ -437,7 +437,7 @@ function testFile(data: {
  * The errors under a heading with their number, as `Failed Tests 2`, or
  * nothing without errors
  */
-function formatErrors(heading: string, errors: readonly string[]): string {
+function formatErrors(heading: string, errors: string[]): string {
     if (errors.length === 0) {
         return '';
     }
