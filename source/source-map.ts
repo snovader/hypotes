@@ -8,8 +8,8 @@
 // `@snovader/source-map` splits the incoming map off, decodes it, and numbers
 // the chained map's sources and names, and its README says how positions map.
 // This chains the map that magic-string decodes through it, into segments
-// that magic-string encodes. It's a development dependency, which the bundle
-// includes.
+// that magic-string encodes. The package is a development dependency, which
+// the bundle includes.
 import {
     findSegment,
     indexSourceMap,

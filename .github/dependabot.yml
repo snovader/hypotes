@@ -25,8 +25,9 @@ updates:
           - "oxfmt"
           - "oxlint"
           - "tsrs"
-      # snovader/tooling's configurations, which a change of formatting or of
-      # rules can need in step
+      # snovader/tooling's packages. A change of formatting or of rules can
+      # need its configurations in step. The bundle includes
+      # @snovader/source-map, so a change of it changes what's published
       "snovader":
         patterns:
           - "@snovader/*"
