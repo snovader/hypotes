@@ -2,7 +2,11 @@ import { join } from 'node:path';
 import { defineConfig } from 'rolldown';
 import packageJson from './package.json' with { type: 'json' };
 
-/** The packages that the package's dependents install, which stay imports */
+/**
+ * The packages that the package's dependents install, which stay imports. A
+ * development dependency that the source imports, `@snovader/source-map`, is
+ * bundled instead.
+ */
 const EXTERNAL: string[] = [
     ...Object.keys(packageJson.dependencies),
     ...Object.keys(packageJson.peerDependencies)
