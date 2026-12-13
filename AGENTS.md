@@ -64,9 +64,8 @@ intent, not a requirement to preserve every detail.
   node:test gives '' as the reason of `skip('')`.
 - Check for a missing value with `== null` or `!= null`, which match both null
   and undefined. Compare strictly only where the two mean different things, as
-  in `project.ts`, whose cache holds null for a directory without a project, in
-  `equals.ts`, which compares any values, and where `source-map.ts` checks
-  parsed JSON.
+  in `project.ts`, whose cache holds null for a directory without a project, and
+  in `equals.ts`, which compares any values.
 - Default a nullable value with `??`. Write `||` only where '' or 0 is replaced
   too, and say so, as `wait.ts` does for a falsy error.
 - Give a regular expression the `u` flag only where its pattern needs it, as the
@@ -361,7 +360,9 @@ intent, not a requirement to preserve every detail.
   types, and `hypotes/register` loads oxc-parser and magic-string once a module
   calls `vi.mock`, so that a test file that doesn't mock modules doesn't load
   them. The bundle imports the dependencies and peer dependencies rather than
-  including them.
+  including them. It includes `@snovader/source-map`, a development dependency,
+  which `hoist.ts` and `source-map.ts` chain source maps with, so the published
+  package doesn't depend on it.
 
 ## Documentation
 

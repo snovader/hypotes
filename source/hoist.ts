@@ -24,7 +24,6 @@
 //
 // oxc-parser parses the module, and magic-string writes it and its source
 // map: optional peer dependencies, which load once a module needs them.
-import { Buffer } from 'node:buffer';
 import {
     createRequire,
     getSourceMapsSupport,
@@ -32,15 +31,15 @@ import {
     type LoadFnOutput
 } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import {
+    appendInlineSourceMap,
+    splitInlineSourceMap,
+    type SplitSource
+} from '@snovader/source-map';
 import type * as MagicStringModule from 'magic-string';
 import type * as Oxc from 'oxc-parser';
 import { MOCKS_KEY } from './mocks.ts';
-import {
-    chainSourceMap,
-    splitInlineMap,
-    type ChainedSourceMap,
-    type MappedCode
-} from './source-map.ts';
+import { chainSourceMap, type ChainedSourceMap } from './source-map.ts';
 
 type MagicString = MagicStringModule.MagicString;
 
@@ -126,7 +125,7 @@ export function hoistModule(url: string, loaded: LoadFnOutput): LoadFnOutput {
         return loaded;
     }
 
-    const hoisted = hoistMocks(splitInlineMap(text), url);
+    const hoisted = hoistMocks(splitInlineSourceMap(text), url);
     if (hoisted == null) {
         return loaded;
     }
@@ -168,7 +167,7 @@ function loadDependencies(): Dependencies {
  * reports as it compiles it, or doesn't call `vi`
  */
 function hoistMocks(
-    { code, map: incoming }: MappedCode,
+    { code, map: incoming }: SplitSource,
     url: string
 ): string | undefined {
     const { MagicString, SourceMap, parseSync, Visitor } = loadDependencies();
@@ -200,17 +199,10 @@ function hoistMocks(
         incoming == null
             ? new SourceMap(decoded)
             : encodeChained(SourceMap, chainSourceMap(decoded, incoming));
-    return `${s.toString()}\n//# sourceMappingURL=${dataUrlOf(map)}\n`;
-}
 
-/**
- * The map as a base64 data URL, as magic-string's `toUrl()` writes it, but
- * with Buffer, which took a third of the time of its `btoa()` of the
- * escaped JSON
- */
-function dataUrlOf(map: MagicStringModule.SourceMap): string {
-    const base64 = Buffer.from(map.toString()).toString('base64');
-    return `data:application/json;charset=utf-8;base64,${base64}`;
+    // Rather than with magic-string's `toUrl()`: Buffer took a third of the
+    // time of its `btoa()` of the escaped JSON
+    return appendInlineSourceMap(s.toString(), map);
 }
 
 /**

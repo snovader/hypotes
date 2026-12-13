@@ -588,6 +588,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@snovader/source-map@npm:^0.1.1":
+  version: 0.1.1
+  resolution: "@snovader/source-map@npm:0.1.1"
+  checksum: 10c0/37c5aec9a1a602a02146204365e74cb197d86fc2d5dc2a3823fa1cd5eca1f060cd2d1b0f8e39ac690473c70108ba820dd9fdc1a6a7b0cb38d5a9eca971da4792
+  languageName: node
+  linkType: hard
+
 "@snovader/tsconfig@npm:^0.1.0":
   version: 0.1.0
   resolution: "@snovader/tsconfig@npm:0.1.0"
@@ -901,6 +908,7 @@ __metadata:
   dependencies:
     "@sinonjs/fake-timers": "npm:15.4.0"
     "@snovader/oxc-config": "npm:^0.5.0"
+    "@snovader/source-map": "npm:^0.1.1"
     "@snovader/tsconfig": "npm:^0.1.0"
     "@types/node": "npm:^26.6.6"
     "@vitest/expect": "npm:^5.1.0"
