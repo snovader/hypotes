@@ -21,6 +21,13 @@
 //   the function, its soft assertions, and its counts of assertions. Vitest
 //   passes a test that `fails` when an `afterEach` hook or a callback of
 //   `onTestFinished` throws too, which fails it here.
+// - A `.resolves` or a `.rejects` that wasn't awaited fails the test that
+//   started it with its error: in the test's function, when it throws too,
+//   in a hook, and in a callback, whose assertions are checked to be awaited
+//   too. Vitest waits only for those of a function that returns. It reports
+//   what another rejects with as an unhandled error of the run, and passes
+//   a test whose callback of `onTestFinished` didn't await one. The wait is
+//   the test's: one that never settles holds the test until its timeout.
 // - node:test propagates a failing native subtest to its parent after the
 //   parent's after hooks, too late to run onTestFailed for that failure.
 // - node:test drops what an `after` hook throws once the test has failed, so
@@ -200,6 +207,7 @@ class TestRun {
     async #end(): Promise<void> {
         const test = this.#test;
         const errors: unknown[] = [];
+
         await this.#callAll(test.takeFinished(), errors);
 
         // node:test has failed the test by now if a hook threw, or it timed out

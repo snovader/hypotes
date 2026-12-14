@@ -399,6 +399,7 @@ describe('what needs the test that is running', () => {
         ['runs the callbacks of a failed test after the others', "expected 'test' to be 'passed'"],
         ['fails with the error of a callback, and runs the others', 'Error: the callback threw'],
         ['fails with a callback that times out', 'Hook timed out in 10ms.'],
+        ['ends the wait of a callback that times out', 'timed out after 30ms'],
         ['fails when a synchronous callback exceeds its deadline', 'Hook timed out in 5ms.'],
         [
             'reports a soft failure from native teardown',
@@ -476,6 +477,17 @@ describe('what needs the test that is running', () => {
         expect(error).toContain('4 errors:');
         expect(error).toContain('1. AssertionError: expected 3 to be 4');
         expect(error).toContain('3. AssertionError: expected 5 to be 6');
+    });
+
+    it('should fail with the timeout of a callback and its unawaited assertion', () => {
+        const { passed, error } = runningResultOf(
+            'stops waiting for the assertions of a callback that times out'
+        );
+
+        expect(passed).toBe(false);
+        expect(error).toContain('2 errors:');
+        expect(error).toContain('1. Error: Hook timed out in 10ms.');
+        expect(error).toContain('2. Error: Promise returned by');
     });
 
     it('should collect the assertion even when the body throws', () => {

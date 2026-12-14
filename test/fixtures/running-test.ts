@@ -141,6 +141,36 @@ it('fails with a callback that times out', () => {
     }, 10);
 });
 
+it('stops waiting for the assertions of a callback that times out', () => {
+    onTestFinished(async () => {
+        // oxlint-disable-next-line hypotes/valid-expect -- Not awaited on purpose
+        void expect(new Promise(() => {})).resolves.toBe(1);
+        await new Promise(() => {});
+    }, 10);
+});
+
+/** An assertion that passes after the milliseconds, which nothing awaits */
+function expectAfter(ms: number): void {
+    // oxlint-disable-next-line hypotes/valid-expect -- Not awaited on purpose
+    void expect(delay(ms, 1)).resolves.toBe(1);
+}
+
+describe('a test that times out while its assertions settle', () => {
+    afterEach(() => {
+        expectAfter(40);
+    });
+
+    // The function's assertion settles while the callback runs, and the
+    // hook's is waited for then, before the callback starts its own.
+    it('ends the wait of a callback that times out', { timeout: 30 }, () => {
+        expectAfter(60);
+        onTestFinished(async () => {
+            await delay(50);
+            await expect(new Promise(() => {})).resolves.toBe(1);
+        }, 100);
+    });
+});
+
 it.each([0, -1, Infinity])('disables a callback timeout of %s', timeout => {
     onTestFinished(async () => {
         await expect(delay(10)).resolves.toBeUndefined();

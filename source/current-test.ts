@@ -50,6 +50,8 @@ interface ExpectResult {
 
 interface AsyncAssertion {
     check: () => void;
+    /** Its place among the test's assertions, in the order that they started */
+    order: number;
     promise: Promise<unknown>;
 }
 
@@ -87,7 +89,11 @@ export class ExpectTask {
                 // Settlement will collect the error even if it rejects now.
                 void promise.catch(() => {});
                 this.#assertions ??= [];
-                this.#assertions.push({ check, promise });
+                this.#assertions.push({
+                    check,
+                    order: this.#started++,
+                    promise
+                });
             }
             this.#onCheck(check);
         }
@@ -96,6 +102,8 @@ export class ExpectTask {
     readonly #onPending: () => void;
     readonly #onCheck: (check: () => void) => void;
     #assertions: AsyncAssertion[] | undefined;
+    /** How many assertions with a promise the test has started */
+    #started = 0;
     #result: ExpectResult | undefined;
 
     constructor(
@@ -122,11 +130,19 @@ export class ExpectTask {
         }
     }
 
-    /** A callback's deadline must also end the wait for its assertions. */
-    onCallbackTimeout(): () => void {
-        const start = this.#assertions?.length ?? 0;
+    /**
+     * What abandons the assertions that start from now on: a callback's
+     * deadline must also end the wait for its assertions. It tells them by
+     * their order, not by their place in the list, which settling takes
+     * while it waits.
+     */
+    assertionsFromNow(): () => void {
+        const first = this.#started;
+
         return () => {
-            this.#assertions?.splice(start);
+            this.#assertions = this.#assertions?.filter(
+                assertion => assertion.order < first
+            );
         };
     }
 
@@ -280,8 +296,10 @@ export class RunningTest {
      */
     async settleAssertions(errors: unknown[]): Promise<void> {
         await this.#task.settleAssertions(errors);
+
         const checks = this.#checks;
         this.#checks = undefined;
+
         if (checks != null) {
             for (const check of checks.reverse()) {
                 try {
