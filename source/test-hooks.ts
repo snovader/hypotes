@@ -8,10 +8,9 @@
 //   passes.
 // - A callback's timeout is also for the `.resolves` and `.rejects`
 //   assertions that it starts and doesn't await, which `test-run.ts` waits
-//   for. Vitest doesn't wait for them.
-import { performance } from 'node:perf_hooks';
+//   for, and so is the timeout of a hook of each test. Vitest doesn't wait
+//   for them.
 import { assertTypes } from '@vitest/utils/helpers';
-import { getSafeTimers } from '@vitest/utils/timers';
 import {
     currentPart,
     currentTest,
@@ -19,8 +18,7 @@ import {
     type TestCallback,
     type TestPart
 } from './current-test.ts';
-
-type Awaitable<T> = PromiseLike<T> | T;
+import { isTimeout, Limit } from './limit.ts';
 
 function timeoutError(timeout: number): Error {
     return new Error(
@@ -29,62 +27,56 @@ function timeoutError(timeout: number): Error {
 }
 
 /**
- * What rejects with the callback's timeout once its time is up, in real
- * time, while the timers are fake too, and abandons the callback's part of
- * the test, with the assertions that it started. It resolves with what's
- * awaited if that settles first.
+ * Gives the part of the test that is running the timeout, from now, for the
+ * assertions that it starts and doesn't await, which are waited for once it
+ * returns. It returns the limit, or undefined without a timeout.
  */
-function limitOf(
-    timeout: number,
-    part: TestPart | undefined
-): <T>(awaited: Awaitable<T>) => Promise<T> {
-    const deadline = performance.now() + timeout;
-    const expire = (): Error => {
-        part?.abandon();
+function limitPart(
+    part: TestPart | undefined,
+    timeout: number | undefined
+): Limit | undefined {
+    if (!isTimeout(timeout)) {
+        return undefined;
+    }
 
-        return timeoutError(timeout);
-    };
+    const limit = new Limit(timeout, () => timeoutError(timeout));
+    part?.limitWith(limit.within);
 
-    return async awaited => {
-        const { setTimeout, clearTimeout } = getSafeTimers();
-        const timedOut = Promise.withResolvers<never>();
-        const timer = setTimeout(() => {
-            timedOut.reject(expire());
-        }, deadline - performance.now());
+    return limit;
+}
 
-        try {
-            const value = await Promise.race([awaited, timedOut.promise]);
-            // Synchronous work and microtasks can delay the timer itself.
-            if (performance.now() >= deadline) {
-                throw expire();
-            }
-
-            return value;
-        } finally {
-            clearTimeout(timer);
-        }
-    };
+/**
+ * Gives the hook of a test that is running its timeout, for the assertions
+ * that it starts and doesn't await. node:test times out the hook itself.
+ */
+export function limitHook(timeout: number | undefined): void {
+    limitPart(currentPart(), timeout);
 }
 
 /**
  * The callback, which rejects once the timeout passes. The timeout is also
- * for the assertions that the callback starts and doesn't await, which are
- * waited for once it returns.
+ * for the assertions that the callback starts and doesn't await.
  */
 function withTimeout(
     callback: TestCallback,
     timeout: number | undefined
 ): TestCallback {
-    if (timeout == null || timeout <= 0 || timeout === Infinity) {
-        return callback;
-    }
-
     return async context => {
         const part = currentPart();
-        const limit = limitOf(timeout, part);
-        part?.limitWith(limit);
+        const limit = limitPart(part, timeout);
+        if (limit == null) {
+            return callback(context);
+        }
 
-        await limit(callback(context));
+        try {
+            return await limit.within(callback(context));
+        } catch (error) {
+            // The error tells of the timeout, so the part doesn't again
+            if (limit.isUp()) {
+                part?.abandon();
+            }
+            throw error;
+        }
     };
 }
 

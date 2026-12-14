@@ -10,16 +10,17 @@ intent, not a requirement to preserve every detail.
   example, `tests.ts` declares tests and suites, `hooks.ts` maps hooks onto
   node:test's, `current-test.ts` keeps the test that is running, `test-run.ts`
   runs a test as Vitest's runner does, `test-hooks.ts` has the callbacks of a
-  test's end, `expect.ts` assembles the matchers, `poll.ts` polls a matcher,
-  `site.ts` records where each test was declared, `mocks.ts` mocks modules,
-  `hoist.ts` hoists the mocks of a test file, `timers.ts` fakes timers,
-  `stubs.ts` stubs globals, `wait.ts` waits for a function to succeed,
-  `project.ts` finds the package that a test file belongs to, `reporter.ts`
-  prints node:test's results by file, `stack.ts` reads the frames of an error's
-  stack that are in the project's own code, `github-actions.ts` formats what a
-  run reports to GitHub Actions, `project-filter.ts` selects projects by
-  `--project`'s patterns, `test-files.ts` finds the test files of the selected
-  projects, and `cli.ts` launches Node with them.
+  test's end, `limit.ts` times what a timeout of Vitest's API is for,
+  `expect.ts` assembles the matchers, `poll.ts` polls a matcher, `site.ts`
+  records where each test was declared, `mocks.ts` mocks modules, `hoist.ts`
+  hoists the mocks of a test file, `timers.ts` fakes timers, `stubs.ts` stubs
+  globals, `wait.ts` waits for a function to succeed, `project.ts` finds the
+  package that a test file belongs to, `reporter.ts` prints node:test's results
+  by file, `stack.ts` reads the frames of an error's stack that are in the
+  project's own code, `github-actions.ts` formats what a run reports to GitHub
+  Actions, `project-filter.ts` selects projects by `--project`'s patterns,
+  `test-files.ts` finds the test files of the selected projects, and `cli.ts`
+  launches Node with them.
 - Search for existing implementations and related abstractions before adding
   code. Always consider reusability and where behavior belongs. Keep a helper
   local when its responsibility is local; share it when it has a coherent role

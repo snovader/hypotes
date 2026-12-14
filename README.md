@@ -408,11 +408,17 @@ test, so these differ:
   assertion that a hook or a callback started. Vitest waits only when the test's
   function returns. Otherwise it reports the assertion's error as an unhandled
   error of the run. It also passes a test whose `onTestFinished` callback didn't
-  await an assertion, which fails here. An assertion that never settles holds
-  the test until its timeout, or until the timeout of the hook or the callback
-  that started it. An assertion that rejected before the test's function
-  returned fails the test only if nothing has handled it by the test's end, such
-  as an `onTestFinished` callback.
+  await an assertion, which fails here. An assertion that rejected before the
+  test's function returned fails the test only if nothing has handled it by the
+  test's end, such as an `onTestFinished` callback.
+- **Assertions that never settle.** The wait for an assertion ends with a
+  timeout. For one that a hook or an `onTestFinished` callback started, that is
+  the timeout of the hook or the callback, if it has one. Otherwise it is the
+  test's timeout, of its options or of its suite's. The test's timeout starts
+  again for the wait after its hooks, where the error says that the test timed
+  out waiting for an assertion. Without any of these, the wait lasts until
+  `--test-timeout`, which the `hypotes` command sets, and the test doesn't end
+  without that either.
 - **Native subtests.** When a child declared with `t.test()` fails, node:test
   propagates that failure to the parent after its teardown hooks. A child
   failure alone therefore skips the parent's `onTestFailed` callbacks.

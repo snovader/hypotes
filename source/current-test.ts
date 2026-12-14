@@ -57,10 +57,16 @@ interface ExpectResult {
 export class TestPart {
     #abandoned = false;
     #limit: (<T>(awaited: Promise<T>) => Promise<T>) | undefined;
+    /** What its time ran out with while one of its assertions was pending */
+    #failure: { error: unknown } | undefined;
 
-    /** Ends the wait for the part's assertions, now and from now on */
+    /**
+     * Ends the wait for the part's assertions, now and from now on. The
+     * part no longer tells of a timeout: what abandons it does.
+     */
     abandon(): void {
         this.#abandoned = true;
+        this.#failure = undefined;
     }
 
     isAbandoned(): boolean {
@@ -68,16 +74,40 @@ export class TestPart {
     }
 
     /**
-     * Has a wait for the part's assertions go through `limit`, which rejects
-     * once the part's time is up
+     * Has the part's assertions settle within `limit`, which rejects once
+     * the part's time is up
      */
     limitWith(limit: <T>(awaited: Promise<T>) => Promise<T>): void {
         this.#limit = limit;
     }
 
-    /** The promise, which rejects too once the part's time is up, if it has a limit */
-    wait<T>(awaited: Promise<T>): Promise<T> {
-        return this.#limit == null ? awaited : this.#limit(awaited);
+    /**
+     * Fulfills once the settlement of an assertion of the part does, or
+     * once the part's time is up, if it has a limit: the part is abandoned
+     * then, and has failed with the limit's error, unless it was abandoned
+     * already
+     */
+    async within(settlement: Promise<void>): Promise<void> {
+        if (this.#limit == null) {
+            return settlement;
+        }
+
+        try {
+            await this.#limit(settlement);
+        } catch (error) {
+            if (!this.#abandoned) {
+                this.#abandoned = true;
+                this.#failure = { error };
+            }
+        }
+    }
+
+    /** What the part failed with, if it did since this was last taken */
+    takeFailure(): { error: unknown } | undefined {
+        const failure = this.#failure;
+        this.#failure = undefined;
+
+        return failure;
     }
 }
 
@@ -92,7 +122,10 @@ const storage = new AsyncLocalStorage<CurrentTest>();
 class AsyncAssertion {
     /** The part that started it, if the test was the current one then */
     readonly part: TestPart | undefined;
-    /** Fulfills once the assertion's promise settles, either way */
+    /**
+     * Fulfills once the assertion's promise settles, either way, or once
+     * the time of its part is up
+     */
     readonly settlement: Promise<void>;
 
     readonly #check: () => void;
@@ -108,10 +141,13 @@ class AsyncAssertion {
         this.#check = check;
         // Handles the rejection, which settling collects, so that Node
         // doesn't report it as unhandled where nothing awaited it
-        this.settlement = promise.then(
+        const settlement = promise.then(
             () => this.#settle(),
             (error: unknown) => this.#settle({ error })
         );
+        // The part's time runs from when the assertion starts, whenever
+        // it's waited for
+        this.settlement = part?.within(settlement) ?? settlement;
     }
 
     #settle(rejection?: { error: unknown }): void {
@@ -152,6 +188,12 @@ export interface SettleOptions {
      * that what runs until then can still handle them
      */
     leaveRejected?: boolean;
+    /**
+     * What the wait goes through, which rejects once its time is up: the
+     * wait collects that error, and leaves out the assertions that are
+     * still to settle
+     */
+    limit?: <T>(awaited: Promise<T>) => Promise<T>;
 }
 
 /**
@@ -223,45 +265,85 @@ export class ExpectTask {
     /**
      * Waits for the test's assertions, and collects what those rejected with
      * that the caller hasn't handled. It leaves out the assertions of a part
-     * that was abandoned, and collects the error of a part whose time is up
-     * while it waits for one of its assertions, which abandons the part.
+     * that was abandoned, and collects the error of a part whose time ran
+     * out before one of its assertions settled.
      */
     async settleAssertions(
         errors: unknown[],
         options: SettleOptions = {}
     ): Promise<void> {
         const left = options.leaveRejected ? this.#takeRejected() : [];
+        const settled = this.#waitWithin(options.limit, errors);
 
-        // Take each as its turn comes, not the list: a matcher may start
-        // another, and node:test starts teardown, with a wait of its own,
-        // if the test times out during this one.
-        for (
-            let assertion = this.#assertions.shift();
-            assertion != null;
-            assertion = this.#assertions.shift()
-        ) {
-            const { part } = assertion;
-            if (part?.isAbandoned()) {
-                continue;
-            }
+        // Take each batch before awaiting it, so that the wait has it to
+        // itself. A matcher may start another assertion meanwhile. And if
+        // the test times out during the wait, node:test starts teardown,
+        // whose own wait mustn't take up what this one never finishes.
+        while (this.#assertions.length > 0) {
+            const assertions = this.#assertions;
+            this.#assertions = [];
 
-            if (!assertion.isSettled()) {
-                try {
-                    await (part?.wait(assertion.settlement) ??
-                        assertion.settlement);
-                } catch (error) {
-                    errors.push(error);
-                    continue;
+            for (const assertion of assertions) {
+                if (await settled(assertion)) {
+                    this.#judge(assertion, errors);
                 }
-            }
-
-            const rejection = assertion.unhandledRejection();
-            if (rejection != null) {
-                errors.push(rejection.error);
             }
         }
 
         this.#assertions.unshift(...left);
+    }
+
+    /**
+     * What waits for an assertion that is still to settle, unless its part
+     * was abandoned, and gives whether it's to be judged: not once the time
+     * of the wait is up, whose error it collects
+     */
+    #waitWithin(
+        limit: SettleOptions['limit'],
+        errors: unknown[]
+    ): (assertion: AsyncAssertion) => Promise<boolean> {
+        let isUp = false;
+
+        return async assertion => {
+            if (assertion.isSettled() || assertion.part?.isAbandoned()) {
+                return true;
+            }
+            if (isUp) {
+                return false;
+            }
+
+            const { settlement } = assertion;
+            try {
+                await (limit?.(settlement) ?? settlement);
+            } catch (error) {
+                errors.push(error);
+                isUp = true;
+            }
+
+            return !isUp;
+        };
+    }
+
+    /**
+     * Collects what the assertion's part failed with, if its time ran out,
+     * or else what the assertion rejected with, if the caller hasn't handled
+     * it and its part wasn't abandoned
+     */
+    #judge(assertion: AsyncAssertion, errors: unknown[]): void {
+        const { part } = assertion;
+
+        const failure = part?.takeFailure();
+        if (failure != null) {
+            errors.push(failure.error);
+        }
+        if (part?.isAbandoned()) {
+            return;
+        }
+
+        const rejection = assertion.unhandledRejection();
+        if (rejection != null) {
+            errors.push(rejection.error);
+        }
     }
 
     /** Takes the assertions that have rejected from those that wait */

@@ -403,6 +403,16 @@ describe('what needs the test that is running', () => {
         ['ends the wait of a callback that times out', 'timed out after 30ms'],
         ['ends the wait of its function that times out', 'timed out after 30ms'],
         ['ends the wait of a hook that times out', 'afterEach'],
+        ['ends the wait for what its function left when it times out', 'timed out after 30ms'],
+        ['holds an assertion to the timeout of its hook', 'Hook timed out in 30ms.'],
+        [
+            'holds what a hook left to its own timeout',
+            'test timed out after 30ms, waiting for an assertion that was not awaited'
+        ],
+        [
+            'fails with a callback whose assertion settles after its timeout',
+            'Hook timed out in 10ms.'
+        ],
         ['leaves out what a callback starts after it timed out', 'Hook timed out in 10ms.'],
         ['fails when a synchronous callback exceeds its deadline', 'Hook timed out in 5ms.'],
         [

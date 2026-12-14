@@ -9,6 +9,7 @@
 // what a test's function can, such as `onTestFinished` and `expect.soft`.
 import * as nodeTest from 'node:test';
 import type { TestContext } from './current-test.ts';
+import { limitHook } from './test-hooks.ts';
 import { callInTest } from './test-run.ts';
 
 type Awaitable<T> = PromiseLike<T> | T;
@@ -59,12 +60,13 @@ export function beforeEach(fn: Hook<TestContext>, timeout?: number): void {
 
     nodeTest.beforeEach(
         async context => {
-            cleanups.set(context, await callEach(context, fn));
+            cleanups.set(context, await callEach(context, fn, timeout));
         },
         { timeout }
     );
     nodeTest.afterEach(
-        context => callEach(context, () => cleanUp(cleanups.get(context))),
+        context =>
+            callEach(context, () => cleanUp(cleanups.get(context)), timeout),
         { timeout }
     );
 }
@@ -73,7 +75,7 @@ export function beforeEach(fn: Hook<TestContext>, timeout?: number): void {
 export function afterEach(fn: AfterHook<TestContext>, timeout?: number): void {
     nodeTest.afterEach(
         async context => {
-            await callEach(context, fn);
+            await callEach(context, fn, timeout);
         },
         { timeout }
     );
@@ -81,11 +83,18 @@ export function afterEach(fn: AfterHook<TestContext>, timeout?: number): void {
 
 /**
  * Calls a hook of each test with the test's context, which node:test types
- * as a suite's too, as the current test
+ * as a suite's too, as the current test. node:test times out the hook; its
+ * timeout is here for the assertions that it starts and doesn't await,
+ * which are waited for once it returns.
  */
 function callEach<T>(
     context: HookContext,
-    fn: (context: TestContext) => Awaitable<T>
+    fn: (context: TestContext) => Awaitable<T>,
+    timeout: number | undefined
 ): Promise<T> {
-    return callInTest(context as nodeTest.TestContext, fn);
+    return callInTest(context as nodeTest.TestContext, testContext => {
+        limitHook(timeout);
+
+        return fn(testContext);
+    });
 }

@@ -171,6 +171,12 @@ describe('a test that times out while its assertions settle', () => {
     });
 });
 
+/** An assertion on the promise, which nothing awaits */
+function expectUnawaited(promise: Promise<unknown>): void {
+    // oxlint-disable-next-line hypotes/valid-expect -- Not awaited on purpose
+    void expect(promise).resolves.toBe(1);
+}
+
 /** Awaits an assertion that never settles */
 async function expectNever(): Promise<void> {
     await expect(new Promise(() => {})).resolves.toBe(1);
@@ -182,6 +188,36 @@ describe('a part of a test that times out while it awaits an assertion', () => {
         { timeout: 30 },
         expectNever
     );
+
+    // The wait for the first, after the function returned, never ends
+    it(
+        'ends the wait for what its function left when it times out',
+        { timeout: 30 },
+        () => {
+            expectUnawaited(new Promise(() => {}));
+            expectUnawaited(new Promise(() => {}));
+        }
+    );
+
+    describe('in a hook that leaves an assertion', () => {
+        afterEach(() => {
+            expectUnawaited(new Promise(() => {}));
+        }, 30);
+
+        it('holds an assertion to the timeout of its hook', () => {
+            expect(calls).not.toHaveLength(0);
+        });
+    });
+
+    describe('in a hook without a timeout', () => {
+        afterEach(() => {
+            expectUnawaited(new Promise(() => {}));
+        });
+
+        it('holds what a hook left to its own timeout', { timeout: 30 }, () => {
+            expect(calls).not.toHaveLength(0);
+        });
+    });
 
     describe('in a hook', () => {
         afterEach(expectNever, 30);
@@ -196,6 +232,17 @@ it('holds an assertion to the timeout of its callback', () => {
     onTestFinished(() => {
         // oxlint-disable-next-line hypotes/valid-expect -- Not awaited on purpose
         void expect(new Promise(() => {})).resolves.toBe(1);
+    }, 10);
+});
+
+// The assertion has settled by the time that it's waited for
+it('fails with a callback whose assertion settles after its timeout', () => {
+    onTestFinished(() => delay(60));
+    onTestFinished(() => {
+        // oxlint-disable-next-line hypotes/valid-expect -- Chained without awaiting
+        void expect(delay(40, 1))
+            .resolves.toBe(1)
+            .then(() => undefined);
     }, 10);
 });
 
