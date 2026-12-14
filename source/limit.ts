@@ -17,6 +17,8 @@ export function isTimeout(timeout: number | undefined): timeout is number {
 export class Limit {
     readonly #deadline: number;
     readonly #error: () => Error;
+    /** Whether a timer of the limit has fired */
+    #hasFired = false;
 
     /** A limit of the milliseconds, with what makes the error of its end */
     constructor(timeout: number, error: () => Error) {
@@ -24,8 +26,13 @@ export class Limit {
         this.#error = error;
     }
 
+    /**
+     * Whether the time is up: once the deadline passes, or once a timer of
+     * the limit fires, which Node may do a little before it, since it starts
+     * timers from the event loop's clock, which lags while work runs
+     */
     isUp(): boolean {
-        return performance.now() >= this.#deadline;
+        return this.#hasFired || performance.now() >= this.#deadline;
     }
 
     /**
@@ -36,6 +43,7 @@ export class Limit {
         const { setTimeout, clearTimeout } = getSafeTimers();
         const timedOut = Promise.withResolvers<never>();
         const timer = setTimeout(() => {
+            this.#hasFired = true;
             timedOut.reject(this.#error());
         }, this.#deadline - performance.now());
 
