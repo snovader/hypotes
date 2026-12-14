@@ -7,6 +7,7 @@
 // and then moves the fake clock forward by the interval.
 import { chai } from '@vitest/expect';
 import { getSafeTimers } from '@vitest/utils/timers';
+import type { ExpectTask } from './current-test.ts';
 import type { FakeClock } from './timers.ts';
 
 type Awaitable<T> = PromiseLike<T> | T;
@@ -38,9 +39,7 @@ export type PollFunction<T> = (options: {
 type Matcher = (this: object, ...args: unknown[]) => unknown;
 
 /** The test of an assertion, of which a poll needs only its callbacks */
-interface PollTask {
-    onFinished?: Array<() => void>;
-}
+type PollTask = Pick<ExpectTask, 'onFinished'>;
 
 /** The matchers that a poll has no use for, which Vitest rejects by name */
 const UNSUPPORTED = new Set<string>([
@@ -215,7 +214,6 @@ export function createPoll<Assertion extends object>(
                 const site = new Error('STACK_TRACE_ERROR');
 
                 let awaited = false;
-                test.onFinished ??= [];
                 test.onFinished.push(() => {
                     if (!awaited) {
                         throw withStackOf(

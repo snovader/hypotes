@@ -329,11 +329,25 @@ function forEach<Fn>(
     };
 }
 
-/**
- * Whether the tests that a suite's function declares fail, as the suite's
- * options have it: node:test knows nothing of `fails`
- */
-const suiteFails = new AsyncLocalStorage<boolean>();
+/** What the tests that a suite's function declares take from its options */
+interface Inherited {
+    /** Whether they fail: node:test knows nothing of `fails` */
+    fails: boolean;
+    /** Their timeout, which node:test has them inherit, but doesn't tell of */
+    timeout: number | undefined;
+}
+
+const suiteOptions = new AsyncLocalStorage<Inherited>();
+
+/** The options with what the suite that is being declared has for them */
+function inherit({ fails, timeout }: TestOptions): Inherited {
+    const suite = suiteOptions.getStore();
+
+    return {
+        fails: fails ?? suite?.fails ?? false,
+        timeout: timeout ?? suite?.timeout
+    };
+}
 
 /**
  * Declares a test through node:test, which awaits its run. The test `fails`
@@ -341,29 +355,31 @@ const suiteFails = new AsyncLocalStorage<boolean>();
  */
 function registerTest(
     name: string,
-    { fails = suiteFails.getStore() ?? false, ...options }: TestOptions,
+    { fails, ...options }: TestOptions,
     fn: ((context: never) => unknown) | undefined,
     site: Site | undefined
 ): void {
+    const run = inherit({ fails, ...options });
     // node:test passes a callback as well to a function of two parameters
     const test =
         fn &&
         ((context: nodeTest.TestContext): Promise<void> =>
-            runTest(context, fn as TestFunction, fails));
+            runTest(context, fn as TestFunction, run));
     void callFrom(site, nodeTest.it, name, options, test);
 }
 
 /** Declares a suite through node:test, which awaits it */
 function registerSuite(
     name: string,
-    { fails = suiteFails.getStore() ?? false, ...options }: TestOptions,
+    { fails, ...options }: TestOptions,
     fn: ((context: never) => unknown) | undefined,
     site: Site | undefined
 ): void {
+    const inherited = inherit({ fails, ...options });
     const suite =
         fn &&
         ((context: SuiteContext) =>
-            suiteFails.run(fails, () => (fn as SuiteFunction)(context)));
+            suiteOptions.run(inherited, () => (fn as SuiteFunction)(context)));
     void callFrom(
         site,
         nodeTest.describe,

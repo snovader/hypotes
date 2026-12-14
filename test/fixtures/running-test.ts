@@ -1,6 +1,7 @@
 // Tests that `declarations.test.ts` runs, and checks the results of, by
 // their titles: those of the members of Vitest's API that need the test that
 // is running. Its tests fail where they should.
+import { setTimeout as delay, setImmediate } from 'node:timers/promises';
 import {
     afterEach,
     beforeEach,
@@ -13,13 +14,6 @@ import {
     vi
 } from 'hypotes';
 import { fc, it as property } from 'hypotes/fast-check';
-
-/** Resolves after the milliseconds, in real time */
-function delay(ms: number): Promise<void> {
-    return new Promise(resolve => {
-        setTimeout(resolve, ms);
-    });
-}
 
 /** The error that a call throws, outside a test */
 function errorOf(call: () => unknown): unknown {
@@ -142,9 +136,123 @@ it('fails with the errors of two callbacks', () => {
 });
 
 it('fails with a callback that times out', () => {
-    onTestFinished(() => new Promise(() => {}), 10);
+    onTestFinished(async () => {
+        await expect(new Promise(() => {})).resolves.toBe(1);
+    }, 10);
+});
 
-    expect(calls).toContain('finished after the callback that threw');
+it('stops waiting for the assertions of a callback that times out', () => {
+    onTestFinished(async () => {
+        // oxlint-disable-next-line hypotes/valid-expect -- Not awaited on purpose
+        void expect(new Promise(() => {})).resolves.toBe(1);
+        await new Promise(() => {});
+    }, 10);
+});
+
+/** An assertion that passes after the milliseconds, which nothing awaits */
+function expectAfter(ms: number): void {
+    // oxlint-disable-next-line hypotes/valid-expect -- Not awaited on purpose
+    void expect(delay(ms, 1)).resolves.toBe(1);
+}
+
+describe('a test that times out while its assertions settle', () => {
+    afterEach(() => {
+        expectAfter(40);
+    });
+
+    // The function's assertion settles while the callback runs, and the
+    // hook's is waited for then, before the callback starts its own.
+    it('ends the wait of a callback that times out', { timeout: 30 }, () => {
+        expectAfter(60);
+        onTestFinished(async () => {
+            await delay(50);
+            await expect(new Promise(() => {})).resolves.toBe(1);
+        }, 100);
+    });
+});
+
+/** An assertion on the promise, which nothing awaits */
+function expectUnawaited(promise: Promise<unknown>): void {
+    // oxlint-disable-next-line hypotes/valid-expect -- Not awaited on purpose
+    void expect(promise).resolves.toBe(1);
+}
+
+/** Awaits an assertion that never settles */
+async function expectNever(): Promise<void> {
+    await expect(new Promise(() => {})).resolves.toBe(1);
+}
+
+describe('a part of a test that times out while it awaits an assertion', () => {
+    it(
+        'ends the wait of its function that times out',
+        { timeout: 30 },
+        expectNever
+    );
+
+    // The wait for the first, after the function returned, never ends
+    it(
+        'ends the wait for what its function left when it times out',
+        { timeout: 30 },
+        () => {
+            expectUnawaited(new Promise(() => {}));
+            expectUnawaited(new Promise(() => {}));
+        }
+    );
+
+    describe('in a hook that leaves an assertion', () => {
+        afterEach(() => {
+            expectUnawaited(new Promise(() => {}));
+        }, 30);
+
+        it('holds an assertion to the timeout of its hook', () => {
+            expect(calls).not.toHaveLength(0);
+        });
+    });
+
+    describe('in a hook without a timeout', () => {
+        afterEach(() => {
+            expectUnawaited(new Promise(() => {}));
+        });
+
+        it('holds what a hook left to its own timeout', { timeout: 30 }, () => {
+            expect(calls).not.toHaveLength(0);
+        });
+    });
+
+    describe('in a hook', () => {
+        afterEach(expectNever, 30);
+
+        it('ends the wait of a hook that times out', () => {
+            expect(calls).not.toHaveLength(0);
+        });
+    });
+});
+
+it('holds an assertion to the timeout of its callback', () => {
+    onTestFinished(() => {
+        // oxlint-disable-next-line hypotes/valid-expect -- Not awaited on purpose
+        void expect(new Promise(() => {})).resolves.toBe(1);
+    }, 10);
+});
+
+// The assertion has settled by the time that it's waited for
+it('fails with a callback whose assertion settles after its timeout', () => {
+    onTestFinished(() => delay(60));
+    onTestFinished(() => {
+        // oxlint-disable-next-line hypotes/valid-expect -- Chained without awaiting
+        void expect(delay(40, 1))
+            .resolves.toBe(1)
+            .then(() => undefined);
+    }, 10);
+});
+
+it('leaves out what a callback starts after it timed out', () => {
+    onTestFinished(() => delay(60));
+    onTestFinished(async () => {
+        await delay(30);
+        // oxlint-disable-next-line hypotes/valid-expect -- Not awaited on purpose
+        void expect(new Promise(() => {})).resolves.toBe(1);
+    }, 10);
 });
 
 it.each([0, -1, Infinity])('disables a callback timeout of %s', timeout => {
@@ -271,10 +379,25 @@ it('reports native teardown failures after earlier callbacks ran', t => {
     });
 });
 
+it('settles an assertion from a later native hook', t => {
+    t.onTestFinished(() => {
+        calls.push('finished before the native hook');
+    });
+    t.onTestFailed(() => {
+        calls.push('failed after the native hook');
+    });
+    t.after(() => {
+        // oxlint-disable-next-line hypotes/valid-expect -- Not awaited on purpose
+        void expect(setImmediate(1)).resolves.toBe(2);
+    });
+});
+
 it('finished native teardown and ran its failure callback', () => {
-    expect(calls.slice(-2)).toEqual([
+    expect(calls.slice(-4)).toEqual([
         'continued native teardown',
-        'native teardown failed'
+        'native teardown failed',
+        'finished before the native hook',
+        'failed after the native hook'
     ]);
 });
 
@@ -325,6 +448,147 @@ it('fails with what it throws rather than its count of assertions', () => {
 it('fails with a promise that it did not await', () => {
     // oxlint-disable-next-line hypotes/valid-expect -- Not awaited on purpose
     void expect(Promise.resolve(1)).resolves.toBe(1);
+});
+
+const failures: string[] = [];
+
+describe('concurrent teardown', { concurrency: true }, () => {
+    const finishing = Promise.withResolvers<void>();
+
+    it('owns a soft assertion started by onTestFinished', () => {
+        onTestFailed(context => {
+            failures.push(context.name);
+        });
+        onTestFinished(() => {
+            // oxlint-disable-next-line hypotes/valid-expect -- Not awaited on purpose
+            void expect.soft(delay(15, 1)).resolves.toBe(2);
+            finishing.resolve();
+        });
+    });
+
+    it('awaits its own passing assertions', async () => {
+        onTestFailed(context => {
+            failures.push(context.name);
+        });
+        await finishing.promise;
+        onTestFinished(async () => {
+            await expect.soft(Promise.resolve(1)).resolves.toBe(1);
+            await expect(Promise.reject(new Error('rejected'))).rejects.toThrow(
+                'rejected'
+            );
+            await expect.poll(() => 1).toBe(1);
+        });
+    });
+});
+
+it('checks a poll started by onTestFinished', () => {
+    onTestFailed(context => {
+        failures.push(context.name);
+    });
+    onTestFinished(() => {
+        // oxlint-disable-next-line hypotes/valid-expect -- Not awaited on purpose
+        void expect.poll(() => 1).toBe(2);
+    });
+});
+
+it('can await a poll in a later callback', () => {
+    // oxlint-disable-next-line hypotes/valid-expect -- Awaited by the callback
+    const poll = expect.poll(() => 1).toBe(1);
+    onTestFinished(() => poll);
+});
+
+it('settles a chained soft assertion', () => {
+    onTestFinished(() => {
+        // oxlint-disable-next-line hypotes/valid-expect -- Chained without awaiting
+        void expect
+            .soft(setImmediate(1))
+            .resolves.toBe(2)
+            .then(() => undefined);
+    });
+});
+
+it('owns hard assertions from both kinds of callback', () => {
+    const pending = Promise.withResolvers<number>();
+    onTestFinished(async () => {
+        pending.resolve(3);
+        // The assertion rejects while this callback is still running.
+        await setImmediate();
+    });
+    onTestFinished(() => {
+        // oxlint-disable-next-line hypotes/valid-expect -- Not awaited on purpose
+        void expect(pending.promise).resolves.toBe(4);
+    });
+    onTestFailed(context => {
+        failures.push(context.name);
+        // oxlint-disable-next-line hypotes/valid-expect -- Not awaited on purpose
+        void expect(setImmediate(5)).resolves.toBe(6);
+    });
+});
+
+it('leaves a caught assertion failure to the callback', () => {
+    onTestFinished(async () => {
+        let caught: unknown;
+        try {
+            await expect(Promise.resolve(1)).resolves.toBe(2);
+        } catch (error) {
+            caught = error;
+        }
+        expect(caught).toBeInstanceOf(Error);
+    });
+});
+
+it('leaves a rejection to the callback that handles it', async () => {
+    // oxlint-disable-next-line hypotes/valid-expect -- Handled by the callback
+    const assertion = expect(Promise.resolve(1)).resolves.toBe(2);
+    onTestFinished(() => assertion.catch(() => {}));
+
+    await expect(Promise.resolve(1)).resolves.toBe(1);
+});
+
+it('fails with a rejection that no callback handles', async () => {
+    // oxlint-disable-next-line hypotes/valid-expect -- Not awaited on purpose
+    void expect(Promise.resolve(1)).resolves.toBe(2);
+    onTestFinished(() => {});
+
+    await expect(Promise.resolve(1)).resolves.toBe(1);
+});
+
+it('throws after starting an assertion in the body', () => {
+    // oxlint-disable-next-line hypotes/valid-expect -- Not awaited on purpose
+    void expect(setImmediate(7)).resolves.toBe(8);
+    throw new Error('body threw');
+});
+
+describe('a cleanup that throws', () => {
+    beforeEach(() => () => {
+        // oxlint-disable-next-line hypotes/valid-expect -- Not awaited on purpose
+        void expect(setImmediate(9)).resolves.toBe(10);
+        throw new Error('cleanup threw');
+    });
+
+    it('keeps the cleanup error', () => {
+        onTestFailed(context => {
+            failures.push(context.name);
+        });
+        expect(1).toBe(1);
+    });
+});
+
+it.fails('expects only the body failure', () => {
+    onTestFinished(() => {
+        // oxlint-disable-next-line hypotes/valid-expect -- Not awaited on purpose
+        void expect.soft(setImmediate(11)).resolves.toBe(12);
+    });
+    throw new Error('expected body failure');
+});
+
+it('ran each failure callback once for its own test', () => {
+    expect(failures).toEqual([
+        'owns a soft assertion started by onTestFinished',
+        'checks a poll started by onTestFinished',
+        'owns hard assertions from both kinds of callback',
+        'keeps the cleanup error'
+    ]);
 });
 
 describe('tests that run at once', { concurrency: true }, () => {

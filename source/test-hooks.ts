@@ -6,14 +6,19 @@
 // - A callback has a timeout only if it's given one. Vitest gives each its
 //   `hookTimeout`, of ten seconds, and aborts the test's signal once it
 //   passes.
-import { performance } from 'node:perf_hooks';
+// - A callback's timeout is also for the `.resolves` and `.rejects`
+//   assertions that it starts and doesn't await, which `test-run.ts` waits
+//   for, and so is the timeout of a hook of each test. Vitest doesn't wait
+//   for them.
 import { assertTypes } from '@vitest/utils/helpers';
-import { getSafeTimers } from '@vitest/utils/timers';
 import {
+    currentPart,
     currentTest,
     type RunningTest,
-    type TestCallback
+    type TestCallback,
+    type TestPart
 } from './current-test.ts';
+import { isTimeout, Limit } from './limit.ts';
 
 function timeoutError(timeout: number): Error {
     return new Error(
@@ -22,34 +27,55 @@ function timeoutError(timeout: number): Error {
 }
 
 /**
- * The callback, which rejects once the timeout passes, in real time, while
- * the timers are fake too
+ * Gives the part of the test that is running the timeout, from now, for the
+ * assertions that it starts and doesn't await, which are waited for once it
+ * returns. It returns the limit, or undefined without a timeout.
+ */
+function limitPart(
+    part: TestPart | undefined,
+    timeout: number | undefined
+): Limit | undefined {
+    if (!isTimeout(timeout)) {
+        return undefined;
+    }
+
+    const limit = new Limit(timeout, () => timeoutError(timeout));
+    part?.limitWith(limit.within);
+
+    return limit;
+}
+
+/**
+ * Gives the hook of a test that is running its timeout, for the assertions
+ * that it starts and doesn't await. node:test times out the hook itself.
+ */
+export function limitHook(timeout: number | undefined): void {
+    limitPart(currentPart(), timeout);
+}
+
+/**
+ * The callback, which rejects once the timeout passes. The timeout is also
+ * for the assertions that the callback starts and doesn't await.
  */
 function withTimeout(
     callback: TestCallback,
     timeout: number | undefined
 ): TestCallback {
-    if (timeout == null || timeout <= 0 || timeout === Infinity) {
-        return callback;
-    }
-
     return async context => {
-        const { setTimeout, clearTimeout } = getSafeTimers();
-        const timedOut = Promise.withResolvers<never>();
-        const deadline = performance.now() + timeout;
-        const timer = setTimeout(
-            () => timedOut.reject(timeoutError(timeout)),
-            timeout
-        );
+        const part = currentPart();
+        const limit = limitPart(part, timeout);
+        if (limit == null) {
+            return callback(context);
+        }
 
         try {
-            await Promise.race([callback(context), timedOut.promise]);
-            // Synchronous work and microtasks can delay the timer itself.
-            if (performance.now() >= deadline) {
-                throw timeoutError(timeout);
+            return await limit.within(callback(context));
+        } catch (error) {
+            // The error tells of the timeout, so the part doesn't again
+            if (limit.isUp()) {
+                part?.abandon();
             }
-        } finally {
-            clearTimeout(timer);
+            throw error;
         }
     };
 }

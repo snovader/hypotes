@@ -8,7 +8,7 @@
 // node:test awaits the test's function, then runs the `afterEach` hooks, and
 // then the test's own `after` hooks, so the callbacks run in one of those,
 // where Vitest runs them: after the `afterEach` hooks. A test gets that hook
-// when a callback is registered or @vitest/expect records a soft failure.
+// when a callback or an await check is registered, or a soft assertion fails.
 // node:test also runs after hooks appended during native teardown.
 //
 // Where it differs from Vitest:
@@ -21,6 +21,22 @@
 //   the function, its soft assertions, and its counts of assertions. Vitest
 //   passes a test that `fails` when an `afterEach` hook or a callback of
 //   `onTestFinished` throws too, which fails it here.
+// - A `.resolves` or a `.rejects` that wasn't awaited fails the test that
+//   started it with its error: in the test's function, when it throws too,
+//   in a hook, and in a callback, whose assertions are checked to be awaited
+//   too. Vitest waits only for those of a function that returns. It reports
+//   what another rejects with as an unhandled error of the run, and passes
+//   a test whose callback of `onTestFinished` didn't await one. The wait is
+//   the test's. The wait for those of a function, a hook, or a callback
+//   ends when that times out, and the timeout of a hook or a callback is
+//   for its assertions too. The test's timeout is for its function, and
+//   for the wait after it. node:test doesn't time out the `after` hook
+//   with it, so each wait in teardown has the timeout again, if the test's
+//   options or its suites' have one: `--test-timeout` alone isn't known
+//   here, but node:test times out the `after` hook with that.
+// - An assertion that has rejected by the time the function returns isn't
+//   judged then, as in Vitest, but at the test's end, if nothing has handled
+//   it by then, such as a callback. So `fails` doesn't judge it.
 // - node:test propagates a failing native subtest to its parent after the
 //   parent's after hooks, too late to run onTestFailed for that failure.
 // - node:test drops what an `after` hook throws once the test has failed, so
@@ -36,6 +52,7 @@ import {
     type TestContext
 } from './current-test.ts';
 import { expect } from './expect.ts';
+import { isTimeout, Limit } from './limit.ts';
 import { hooksOf } from './test-hooks.ts';
 
 type Awaitable<T> = PromiseLike<T> | T;
@@ -76,36 +93,23 @@ function failureOf(errors: unknown[]): unknown {
     );
 }
 
-/**
- * The errors of the `.resolves` and `.rejects` assertions that the test's
- * function didn't await, once they settle
- */
-async function unawaitedErrors(test: RunningTest): Promise<unknown[]> {
-    const results = await Promise.allSettled(test.pendingAssertions());
-
-    return results
-        .filter(result => result.status === 'rejected')
-        .map(result => result.reason as unknown);
+/** How a test runs, as its options and its suites' have it */
+export interface RunOptions {
+    /** Whether the test passes if it failed, and fails if it didn't */
+    fails: boolean;
+    /**
+     * The test's timeout, which node:test times its function out with. It's
+     * for the wait for assertions in teardown too, which node:test doesn't
+     * time out with it.
+     */
+    timeout?: number;
 }
 
-/** Calls each callback in turn, as the current test, and gives their errors */
-async function callAll(
-    test: RunningTest,
-    callbacks: TestCallback[]
-): Promise<unknown[]> {
-    const context = test.context();
-    const errors: unknown[] = [];
-
-    for (const callback of callbacks) {
-        try {
-            // Vitest runs the callbacks one at a time
-            await runAs(test, () => callback(context));
-        } catch (error) {
-            errors.push(error);
-        }
-    }
-
-    return errors;
+/** The error of a wait for assertions in teardown that the timeout ended */
+function waitTimeoutError(timeout: number): Error {
+    return new Error(
+        `test timed out after ${timeout}ms, waiting for an assertion that was not awaited`
+    );
 }
 
 /**
@@ -123,6 +127,8 @@ class TestRun {
     #threw = false;
     /** Whether the test has an `after` hook that ends it */
     #ends = false;
+    /** The test's timeout, of its options or its suites', if they have one */
+    #timeout: number | undefined;
 
     constructor(context: NodeTestContext) {
         this.#context = context;
@@ -135,7 +141,7 @@ class TestRun {
     }
 
     /** Calls a function of the test, such as a hook, as the current test */
-    call<T>(fn: (context: TestContext) => T): T {
+    call<T>(fn: (context: TestContext) => Awaitable<T>): Promise<T> {
         const test = this.#test;
 
         return runAs(test, () => fn(test.context()));
@@ -148,8 +154,10 @@ class TestRun {
      */
     async run(
         fn: (context: TestContext) => Awaitable<unknown>,
-        fails: boolean
+        { fails, timeout }: RunOptions
     ): Promise<void> {
+        this.#timeout = timeout;
+
         const errors = await this.#errorsOf(fn);
 
         this.#failed = errors.length > 0;
@@ -160,10 +168,9 @@ class TestRun {
     }
 
     /**
-     * Runs the test's function, and what Vitest checks once it returns, and
-     * gives what failed the test: the errors of its soft assertions, and then
-     * what it threw, or its assertions that rejected unawaited, or the error
-     * of its count of assertions
+     * Reports soft errors first, then what the function threw and any
+     * unawaited rejections. As in Vitest, a throw or rejection takes
+     * precedence over a wrong assertion count.
      */
     async #errorsOf(
         fn: (context: TestContext) => Awaitable<unknown>
@@ -173,13 +180,20 @@ class TestRun {
 
         try {
             await this.call(fn);
-
-            thrown.push(...(await unawaitedErrors(test)));
-            if (thrown.length === 0) {
-                test.checkAssertions();
-            }
         } catch (error) {
             thrown.push(error);
+        }
+
+        // As Vitest, wait for the assertions that are still to settle. One
+        // that has rejected is left to the test's end, by when a hook or a
+        // callback may have handled it.
+        await test.settleAssertions(thrown, { leaveRejected: true });
+        if (thrown.length === 0) {
+            try {
+                test.checkAssertions();
+            } catch (error) {
+                thrown.push(error);
+            }
         }
 
         return [...test.takeErrors().map(restore), ...thrown];
@@ -203,13 +217,52 @@ class TestRun {
     }
 
     /**
+     * Runs one batch of callbacks and settles assertions from the hooks
+     * and callbacks before judging the result.
+     */
+    async #callAll(
+        callbacks: TestCallback[],
+        errors: unknown[]
+    ): Promise<void> {
+        for (const callback of callbacks) {
+            try {
+                await this.call(callback);
+            } catch (error) {
+                errors.push(error);
+            }
+        }
+
+        await this.#test.settleAssertions(errors, {
+            limit: this.#teardownLimit()?.within
+        });
+    }
+
+    /**
+     * The test's timeout, from now, for a wait for assertions in teardown:
+     * node:test gives the `after` hook that waits `--test-timeout` alone
+     */
+    #teardownLimit(): Limit | undefined {
+        const timeout = this.#timeout;
+
+        return isTimeout(timeout)
+            ? new Limit(timeout, () => waitTimeoutError(timeout))
+            : undefined;
+    }
+
+    /**
      * Runs the callbacks of `onTestFinished`, and those of `onTestFailed` if
      * the test failed: in its function, in a hook, by a soft assertion, or in
      * a callback. It throws what failed the test since its function ended.
      */
     async #end(): Promise<void> {
         const test = this.#test;
-        const errors = await callAll(test, test.takeFinished());
+        const errors: unknown[] = [];
+
+        // node:test starts teardown while the function or a hook still runs
+        // only if it timed that out
+        test.abandonRunningParts();
+
+        await this.#callAll(test.takeFinished(), errors);
 
         // node:test has failed the test by now if a hook threw, or it timed out
         const hookFailed = !test.context().passed && !this.#threw;
@@ -219,7 +272,7 @@ class TestRun {
             errors.length > 0 ||
             test.hasErrors()
         ) {
-            errors.push(...(await callAll(test, test.takeFailed())));
+            await this.#callAll(test.takeFailed(), errors);
         }
 
         const failures = [...test.takeErrors().map(restore), ...errors];
@@ -252,8 +305,8 @@ function runOf(context: NodeTestContext): TestRun {
  */
 export function callInTest<T>(
     context: NodeTestContext,
-    fn: (context: TestContext) => T
-): T {
+    fn: (context: TestContext) => Awaitable<T>
+): Promise<T> {
     return runOf(context).call(fn);
 }
 
@@ -264,7 +317,7 @@ export function callInTest<T>(
 export function runTest(
     context: NodeTestContext,
     fn: (context: TestContext) => Awaitable<unknown>,
-    fails: boolean
+    options: RunOptions
 ): Promise<void> {
-    return runOf(context).run(fn, fails);
+    return runOf(context).run(fn, options);
 }

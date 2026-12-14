@@ -79,6 +79,8 @@ async function resultsOf(
     ];
     const flags = sourceMaps ? ['--enable-source-maps'] : [];
     const args = [...flags, ...preload, RESULTS, file, ...(only ? ['only'] : [])];
+    // The fixture reports individual failures as JSON. A late unhandled
+    // rejection instead makes Node exit unsuccessfully, rejecting execFile.
     const { stdout } = await promisify(execFile)(process.execPath, args, { env, timeout });
     const results = JSON.parse(stdout) as Result[];
 
@@ -372,6 +374,11 @@ describe('what needs the test that is running', () => {
         'ran onTestFailed for a soft assertion',
         'passes with as many assertions as expected',
         'passes with an assertion when it expects some',
+        'awaits its own passing assertions',
+        'can await a poll in a later callback',
+        'leaves a caught assertion failure to the callback',
+        'leaves a rejection to the callback that handles it',
+        'ran each failure callback once for its own test',
         'counts the assertions of its own, while another runs',
         'counts its own assertions too',
         'counts assertions across all runs of a property',
@@ -393,6 +400,20 @@ describe('what needs the test that is running', () => {
         ['runs the callbacks of a failed test after the others', "expected 'test' to be 'passed'"],
         ['fails with the error of a callback, and runs the others', 'Error: the callback threw'],
         ['fails with a callback that times out', 'Hook timed out in 10ms.'],
+        ['ends the wait of a callback that times out', 'timed out after 30ms'],
+        ['ends the wait of its function that times out', 'timed out after 30ms'],
+        ['ends the wait of a hook that times out', 'afterEach'],
+        ['ends the wait for what its function left when it times out', 'timed out after 30ms'],
+        ['holds an assertion to the timeout of its hook', 'Hook timed out in 30ms.'],
+        [
+            'holds what a hook left to its own timeout',
+            'test timed out after 30ms, waiting for an assertion that was not awaited'
+        ],
+        [
+            'fails with a callback whose assertion settles after its timeout',
+            'Hook timed out in 10ms.'
+        ],
+        ['leaves out what a callback starts after it timed out', 'Hook timed out in 10ms.'],
         ['fails when a synchronous callback exceeds its deadline', 'Hook timed out in 5ms.'],
         [
             'reports a soft failure from native teardown',
@@ -402,6 +423,7 @@ describe('what needs the test that is running', () => {
             'reports native teardown failures after earlier callbacks ran',
             "expected 'late teardown' to be 'passing'"
         ],
+        ['settles an assertion from a later native hook', 'expected 1 to be 2'],
         ['still runs the callbacks of the hook', 'Error: beforeEach threw'],
         [
             'has a context whose callbacks throw in a callback',
@@ -426,6 +448,14 @@ describe('what needs the test that is running', () => {
             'fails with a promise that it did not await',
             'Promise returned by `expect(actual).resolves.toBe(expected)` was not awaited.'
         ],
+        ['owns a soft assertion started by onTestFinished', 'expected 1 to be 2'],
+        ['settles a chained soft assertion', 'expected 1 to be 2'],
+        [
+            'checks a poll started by onTestFinished',
+            'expect.poll(assertion).toBe() was not awaited.'
+        ],
+        ['expects only the body failure', 'expected 11 to be 12'],
+        ['fails with a rejection that no callback handles', 'expected 1 to be 2'],
         ['fails with the last error of a poll', 'the value: expected 1 to be 2'],
         [
             'fails with a poll that it did not await',
@@ -451,6 +481,56 @@ describe('what needs the test that is running', () => {
         expect(error).toContain(
             '2. AssertionError: an object: expected { a: 1 } to deeply equal { a: 2 }'
         );
+    });
+
+    it('should collect the hard failures of both callbacks once', () => {
+        const { passed, error } = runningResultOf(
+            'owns hard assertions from both kinds of callback'
+        );
+
+        expect(passed).toBe(false);
+        expect(error).toContain('4 errors:');
+        expect(error).toContain('1. AssertionError: expected 3 to be 4');
+        expect(error).toContain('3. AssertionError: expected 5 to be 6');
+    });
+
+    it('should fail with the timeout of a callback and its unawaited assertion', () => {
+        const { passed, error } = runningResultOf(
+            'stops waiting for the assertions of a callback that times out'
+        );
+
+        expect(passed).toBe(false);
+        expect(error).toContain('2 errors:');
+        expect(error).toContain('1. Error: Hook timed out in 10ms.');
+        expect(error).toContain('2. Error: Promise returned by');
+    });
+
+    it('should fail with the timeout of a callback whose assertion outlasts it', () => {
+        const { passed, error } = runningResultOf(
+            'holds an assertion to the timeout of its callback'
+        );
+
+        expect(passed).toBe(false);
+        expect(error).toContain('2 errors:');
+        expect(error).toContain('1. Error: Hook timed out in 10ms.');
+        expect(error).toContain('2. Error: Promise returned by');
+    });
+
+    it('should collect the assertion even when the body throws', () => {
+        const { passed, error } = runningResultOf('throws after starting an assertion in the body');
+
+        expect(passed).toBe(false);
+        expect(error).toContain('2 errors:');
+        expect(error).toContain('1. Error: body threw');
+        expect(error).toContain('2. AssertionError: expected 7 to be 8');
+    });
+
+    it('should leave the primary cleanup failure to node:test', () => {
+        const { passed, error } = runningResultOf('keeps the cleanup error');
+
+        expect(passed).toBe(false);
+        expect(error).toContain('cleanup threw');
+        expect(error).not.toContain('expected 9 to be 10');
     });
 
     it('should fail with a soft error and then what the test threw', () => {
