@@ -461,4 +461,5 @@ intent, not a requirement to preserve every detail.
   new version.
 - Pack and publish only with Yarn, which replaces the exports with those of
   `publishConfig`. npm keeps the source's, which the package leaves out, so
-  `prepack` fails under any other package manager, in `scripts/require-yarn.ts`.
+  `prepack` fails under any other package manager, with the `require-yarn`
+  command of `@snovader/pack`.
