@@ -37,15 +37,17 @@ function withTimeout(
         const { setTimeout, clearTimeout } = getSafeTimers();
         const timedOut = Promise.withResolvers<never>();
         const deadline = performance.now() + timeout;
-        const timer = setTimeout(
-            () => timedOut.reject(timeoutError(timeout)),
-            timeout
-        );
+        const stopWaiting = currentTest()?.task().onCallbackTimeout();
+        const timer = setTimeout(() => {
+            stopWaiting?.();
+            timedOut.reject(timeoutError(timeout));
+        }, timeout);
 
         try {
             await Promise.race([callback(context), timedOut.promise]);
             // Synchronous work and microtasks can delay the timer itself.
             if (performance.now() >= deadline) {
+                stopWaiting?.();
                 throw timeoutError(timeout);
             }
         } finally {

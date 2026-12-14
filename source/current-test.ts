@@ -48,6 +48,21 @@ interface ExpectResult {
     errors?: RecordedError[];
 }
 
+interface AsyncAssertion {
+    check: () => void;
+    promise: Promise<unknown>;
+}
+
+/** Vitest's await check throws only if the caller didn't handle the promise. */
+function unawaited(check: () => void): boolean {
+    try {
+        check();
+        return false;
+    } catch {
+        return true;
+    }
+}
+
 /**
  * A test as @vitest/expect's assertions take it, with the fields of Vitest's
  * that they read and write: a soft assertion records its error in `result`,
@@ -59,17 +74,39 @@ export class ExpectTask {
     readonly name: string;
     /** The names of its suites and its own, joined by ' > ' */
     readonly fullTestName: string;
-    promises?: Array<Promise<unknown>>;
-    onFailed?: TestCallback[];
+    readonly promises: Array<Promise<unknown>> = [];
+
+    // @vitest/expect pushes a promise immediately before its await check,
+    // then removes it on settlement, even if nobody awaited it. Take the
+    // pair together and observe the promise before control returns to the
+    // caller. A poll registers just the check and stays lazy.
+    readonly onFinished = {
+        push: (check: () => void): void => {
+            const promise = this.promises.pop();
+            if (promise != null) {
+                // Settlement will collect the error even if it rejects now.
+                void promise.catch(() => {});
+                this.#assertions ??= [];
+                this.#assertions.push({ check, promise });
+            }
+            this.#onCheck(check);
+        }
+    };
 
     readonly #onPending: () => void;
+    readonly #onCheck: (check: () => void) => void;
+    #assertions: AsyncAssertion[] | undefined;
     #result: ExpectResult | undefined;
-    #onFinished: TestCallback[] | undefined;
 
-    constructor(context: TestContext, onPending: () => void) {
+    constructor(
+        context: TestContext,
+        onPending: () => void,
+        onCheck: (check: () => void) => void
+    ) {
         this.name = context.name;
         this.fullTestName = context.fullName;
         this.#onPending = onPending;
+        this.#onCheck = onCheck;
     }
 
     // @vitest/expect writes these fields directly, including from native
@@ -85,14 +122,31 @@ export class ExpectTask {
         }
     }
 
-    get onFinished(): TestCallback[] | undefined {
-        return this.#onFinished;
+    /** A callback's deadline must also end the wait for its assertions. */
+    onCallbackTimeout(): () => void {
+        const start = this.#assertions?.length ?? 0;
+        return () => {
+            this.#assertions?.splice(start);
+        };
     }
 
-    set onFinished(callbacks) {
-        this.#onFinished = callbacks;
-        if (callbacks != null) {
-            this.#onPending();
+    /** Collects rejections the caller didn't already handle. */
+    async settleAssertions(errors: unknown[]): Promise<void> {
+        // Take each batch before awaiting it. A matcher may start another
+        // assertion, or node:test may start teardown if the body times out.
+        while (this.#assertions != null) {
+            const assertions = this.#assertions;
+            this.#assertions = undefined;
+
+            for (const { check, promise } of assertions) {
+                try {
+                    await promise;
+                } catch (error) {
+                    if (unawaited(check)) {
+                        errors.push(error);
+                    }
+                }
+            }
         }
     }
 }
@@ -104,6 +158,9 @@ export class RunningTest {
     /** Schedules the test's remaining teardown work */
     readonly #onPending: () => void;
 
+    #checks: Array<() => void> | undefined;
+    #finished: TestCallback[] | undefined;
+    #failed: TestCallback[] | undefined;
     #assertionCalls = 0;
     #expectedAssertions: number | undefined;
     /** The error of `expect.hasAssertions()`, once it's called */
@@ -118,7 +175,14 @@ export class RunningTest {
     constructor(context: TestContext, onPending: () => void) {
         this.#context = context;
         this.#onPending = onPending;
-        this.#task = new ExpectTask(context, onPending);
+        this.#task = new ExpectTask(context, onPending, check => {
+            if (this.#finishing) {
+                this.#checks ??= [];
+                this.#checks.push(check);
+            } else {
+                this.onFinished(check);
+            }
+        });
     }
 
     /** node:test's context of the test */
@@ -190,29 +254,49 @@ export class RunningTest {
 
     /** Runs the callback once the test ends, before those added earlier */
     onFinished(callback: TestCallback): void {
-        this.#task.onFinished ??= [];
-        this.#task.onFinished.push(callback);
+        this.#finished ??= [];
+        this.#finished.push(callback);
+        this.#onPending();
     }
 
     /** Runs the callback once the test ends, if it failed */
     onFailed(callback: TestCallback): void {
-        this.#task.onFailed ??= [];
-        this.#task.onFailed.push(callback);
+        this.#failed ??= [];
+        this.#failed.push(callback);
         this.#onPending();
     }
 
     /** The callbacks to run now that the test ended, last added first */
     takeFinished(): TestCallback[] {
-        const callbacks = this.#task.onFinished ?? [];
-        this.#task.onFinished = undefined;
+        const callbacks = this.#finished ?? [];
+        this.#finished = undefined;
 
         return callbacks.reverse();
     }
 
+    /**
+     * Checks registered before teardown run in order with the callbacks.
+     * Collect just the new checks here, never another round of user callbacks.
+     */
+    async settleAssertions(errors: unknown[]): Promise<void> {
+        await this.#task.settleAssertions(errors);
+        const checks = this.#checks;
+        this.#checks = undefined;
+        if (checks != null) {
+            for (const check of checks.reverse()) {
+                try {
+                    check();
+                } catch (error) {
+                    errors.push(error);
+                }
+            }
+        }
+    }
+
     /** The callbacks to run now that the test failed, last added first */
     takeFailed(): TestCallback[] {
-        const callbacks = this.#task.onFailed ?? [];
-        this.#task.onFailed = undefined;
+        const callbacks = this.#failed ?? [];
+        this.#failed = undefined;
 
         return callbacks.reverse();
     }
@@ -228,14 +312,6 @@ export class RunningTest {
         this.#task.result = undefined;
 
         return errors;
-    }
-
-    /**
-     * The promises of the `.resolves` and `.rejects` assertions that are
-     * still to settle, which the test's function may not have awaited
-     */
-    pendingAssertions(): Array<Promise<unknown>> {
-        return this.#task.promises ?? [];
     }
 }
 

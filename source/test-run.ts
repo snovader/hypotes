@@ -8,7 +8,7 @@
 // node:test awaits the test's function, then runs the `afterEach` hooks, and
 // then the test's own `after` hooks, so the callbacks run in one of those,
 // where Vitest runs them: after the `afterEach` hooks. A test gets that hook
-// when a callback is registered or @vitest/expect records a soft failure.
+// when a callback or an await check is registered, or a soft assertion fails.
 // node:test also runs after hooks appended during native teardown.
 //
 // Where it differs from Vitest:
@@ -77,38 +77,6 @@ function failureOf(errors: unknown[]): unknown {
 }
 
 /**
- * The errors of the `.resolves` and `.rejects` assertions that the test's
- * function didn't await, once they settle
- */
-async function unawaitedErrors(test: RunningTest): Promise<unknown[]> {
-    const results = await Promise.allSettled(test.pendingAssertions());
-
-    return results
-        .filter(result => result.status === 'rejected')
-        .map(result => result.reason as unknown);
-}
-
-/** Calls each callback in turn, as the current test, and gives their errors */
-async function callAll(
-    test: RunningTest,
-    callbacks: TestCallback[]
-): Promise<unknown[]> {
-    const context = test.context();
-    const errors: unknown[] = [];
-
-    for (const callback of callbacks) {
-        try {
-            // Vitest runs the callbacks one at a time
-            await runAs(test, () => callback(context));
-        } catch (error) {
-            errors.push(error);
-        }
-    }
-
-    return errors;
-}
-
-/**
  * The run of a test, from the first of its hooks, or its function, that
  * node:test runs: the test, as the current one, how its function ended, and
  * the end of the test, once it needs one
@@ -160,10 +128,9 @@ class TestRun {
     }
 
     /**
-     * Runs the test's function, and what Vitest checks once it returns, and
-     * gives what failed the test: the errors of its soft assertions, and then
-     * what it threw, or its assertions that rejected unawaited, or the error
-     * of its count of assertions
+     * Reports soft errors first, then what the function threw and any
+     * unawaited rejections. As in Vitest, a throw or rejection takes
+     * precedence over a wrong assertion count.
      */
     async #errorsOf(
         fn: (context: TestContext) => Awaitable<unknown>
@@ -173,13 +140,17 @@ class TestRun {
 
         try {
             await this.call(fn);
-
-            thrown.push(...(await unawaitedErrors(test)));
-            if (thrown.length === 0) {
-                test.checkAssertions();
-            }
         } catch (error) {
             thrown.push(error);
+        }
+
+        await test.settleAssertions(thrown);
+        if (thrown.length === 0) {
+            try {
+                test.checkAssertions();
+            } catch (error) {
+                thrown.push(error);
+            }
         }
 
         return [...test.takeErrors().map(restore), ...thrown];
@@ -203,13 +174,33 @@ class TestRun {
     }
 
     /**
+     * Runs one batch of callbacks and settles assertions from the hooks
+     * and callbacks before judging the result.
+     */
+    async #callAll(
+        callbacks: TestCallback[],
+        errors: unknown[]
+    ): Promise<void> {
+        for (const callback of callbacks) {
+            try {
+                await this.call(callback);
+            } catch (error) {
+                errors.push(error);
+            }
+        }
+
+        await this.#test.settleAssertions(errors);
+    }
+
+    /**
      * Runs the callbacks of `onTestFinished`, and those of `onTestFailed` if
      * the test failed: in its function, in a hook, by a soft assertion, or in
      * a callback. It throws what failed the test since its function ended.
      */
     async #end(): Promise<void> {
         const test = this.#test;
-        const errors = await callAll(test, test.takeFinished());
+        const errors: unknown[] = [];
+        await this.#callAll(test.takeFinished(), errors);
 
         // node:test has failed the test by now if a hook threw, or it timed out
         const hookFailed = !test.context().passed && !this.#threw;
@@ -219,7 +210,7 @@ class TestRun {
             errors.length > 0 ||
             test.hasErrors()
         ) {
-            errors.push(...(await callAll(test, test.takeFailed())));
+            await this.#callAll(test.takeFailed(), errors);
         }
 
         const failures = [...test.takeErrors().map(restore), ...errors];
