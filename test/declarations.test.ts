@@ -377,6 +377,7 @@ describe('what needs the test that is running', () => {
         'awaits its own passing assertions',
         'can await a poll in a later callback',
         'leaves a caught assertion failure to the callback',
+        'leaves a rejection to the callback that handles it',
         'ran each failure callback once for its own test',
         'counts the assertions of its own, while another runs',
         'counts its own assertions too',
@@ -400,6 +401,9 @@ describe('what needs the test that is running', () => {
         ['fails with the error of a callback, and runs the others', 'Error: the callback threw'],
         ['fails with a callback that times out', 'Hook timed out in 10ms.'],
         ['ends the wait of a callback that times out', 'timed out after 30ms'],
+        ['ends the wait of its function that times out', 'timed out after 30ms'],
+        ['ends the wait of a hook that times out', 'afterEach'],
+        ['leaves out what a callback starts after it timed out', 'Hook timed out in 10ms.'],
         ['fails when a synchronous callback exceeds its deadline', 'Hook timed out in 5ms.'],
         [
             'reports a soft failure from native teardown',
@@ -441,6 +445,7 @@ describe('what needs the test that is running', () => {
             'expect.poll(assertion).toBe() was not awaited.'
         ],
         ['expects only the body failure', 'expected 11 to be 12'],
+        ['fails with a rejection that no callback handles', 'expected 1 to be 2'],
         ['fails with the last error of a poll', 'the value: expected 1 to be 2'],
         [
             'fails with a poll that it did not await',
@@ -482,6 +487,17 @@ describe('what needs the test that is running', () => {
     it('should fail with the timeout of a callback and its unawaited assertion', () => {
         const { passed, error } = runningResultOf(
             'stops waiting for the assertions of a callback that times out'
+        );
+
+        expect(passed).toBe(false);
+        expect(error).toContain('2 errors:');
+        expect(error).toContain('1. Error: Hook timed out in 10ms.');
+        expect(error).toContain('2. Error: Promise returned by');
+    });
+
+    it('should fail with the timeout of a callback whose assertion outlasts it', () => {
+        const { passed, error } = runningResultOf(
+            'holds an assertion to the timeout of its callback'
         );
 
         expect(passed).toBe(false);

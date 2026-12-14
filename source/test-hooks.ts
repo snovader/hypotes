@@ -6,14 +6,21 @@
 // - A callback has a timeout only if it's given one. Vitest gives each its
 //   `hookTimeout`, of ten seconds, and aborts the test's signal once it
 //   passes.
+// - A callback's timeout is also for the `.resolves` and `.rejects`
+//   assertions that it starts and doesn't await, which `test-run.ts` waits
+//   for. Vitest doesn't wait for them.
 import { performance } from 'node:perf_hooks';
 import { assertTypes } from '@vitest/utils/helpers';
 import { getSafeTimers } from '@vitest/utils/timers';
 import {
+    currentPart,
     currentTest,
     type RunningTest,
-    type TestCallback
+    type TestCallback,
+    type TestPart
 } from './current-test.ts';
+
+type Awaitable<T> = PromiseLike<T> | T;
 
 function timeoutError(timeout: number): Error {
     return new Error(
@@ -22,8 +29,47 @@ function timeoutError(timeout: number): Error {
 }
 
 /**
- * The callback, which rejects once the timeout passes, in real time, while
- * the timers are fake too
+ * What rejects with the callback's timeout once its time is up, in real
+ * time, while the timers are fake too, and abandons the callback's part of
+ * the test, with the assertions that it started. It resolves with what's
+ * awaited if that settles first.
+ */
+function limitOf(
+    timeout: number,
+    part: TestPart | undefined
+): <T>(awaited: Awaitable<T>) => Promise<T> {
+    const deadline = performance.now() + timeout;
+    const expire = (): Error => {
+        part?.abandon();
+
+        return timeoutError(timeout);
+    };
+
+    return async awaited => {
+        const { setTimeout, clearTimeout } = getSafeTimers();
+        const timedOut = Promise.withResolvers<never>();
+        const timer = setTimeout(() => {
+            timedOut.reject(expire());
+        }, deadline - performance.now());
+
+        try {
+            const value = await Promise.race([awaited, timedOut.promise]);
+            // Synchronous work and microtasks can delay the timer itself.
+            if (performance.now() >= deadline) {
+                throw expire();
+            }
+
+            return value;
+        } finally {
+            clearTimeout(timer);
+        }
+    };
+}
+
+/**
+ * The callback, which rejects once the timeout passes. The timeout is also
+ * for the assertions that the callback starts and doesn't await, which are
+ * waited for once it returns.
  */
 function withTimeout(
     callback: TestCallback,
@@ -34,25 +80,11 @@ function withTimeout(
     }
 
     return async context => {
-        const { setTimeout, clearTimeout } = getSafeTimers();
-        const timedOut = Promise.withResolvers<never>();
-        const deadline = performance.now() + timeout;
-        const abandonAssertions = currentTest()?.task().assertionsFromNow();
-        const timer = setTimeout(() => {
-            abandonAssertions?.();
-            timedOut.reject(timeoutError(timeout));
-        }, timeout);
+        const part = currentPart();
+        const limit = limitOf(timeout, part);
+        part?.limitWith(limit);
 
-        try {
-            await Promise.race([callback(context), timedOut.promise]);
-            // Synchronous work and microtasks can delay the timer itself.
-            if (performance.now() >= deadline) {
-                abandonAssertions?.();
-                throw timeoutError(timeout);
-            }
-        } finally {
-            clearTimeout(timer);
-        }
+        await limit(callback(context));
     };
 }
 

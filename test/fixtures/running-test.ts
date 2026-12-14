@@ -171,6 +171,43 @@ describe('a test that times out while its assertions settle', () => {
     });
 });
 
+/** Awaits an assertion that never settles */
+async function expectNever(): Promise<void> {
+    await expect(new Promise(() => {})).resolves.toBe(1);
+}
+
+describe('a part of a test that times out while it awaits an assertion', () => {
+    it(
+        'ends the wait of its function that times out',
+        { timeout: 30 },
+        expectNever
+    );
+
+    describe('in a hook', () => {
+        afterEach(expectNever, 30);
+
+        it('ends the wait of a hook that times out', () => {
+            expect(calls).not.toHaveLength(0);
+        });
+    });
+});
+
+it('holds an assertion to the timeout of its callback', () => {
+    onTestFinished(() => {
+        // oxlint-disable-next-line hypotes/valid-expect -- Not awaited on purpose
+        void expect(new Promise(() => {})).resolves.toBe(1);
+    }, 10);
+});
+
+it('leaves out what a callback starts after it timed out', () => {
+    onTestFinished(() => delay(60));
+    onTestFinished(async () => {
+        await delay(30);
+        // oxlint-disable-next-line hypotes/valid-expect -- Not awaited on purpose
+        void expect(new Promise(() => {})).resolves.toBe(1);
+    }, 10);
+});
+
 it.each([0, -1, Infinity])('disables a callback timeout of %s', timeout => {
     onTestFinished(async () => {
         await expect(delay(10)).resolves.toBeUndefined();
@@ -451,6 +488,22 @@ it('leaves a caught assertion failure to the callback', () => {
         }
         expect(caught).toBeInstanceOf(Error);
     });
+});
+
+it('leaves a rejection to the callback that handles it', async () => {
+    // oxlint-disable-next-line hypotes/valid-expect -- Handled by the callback
+    const assertion = expect(Promise.resolve(1)).resolves.toBe(2);
+    onTestFinished(() => assertion.catch(() => {}));
+
+    await expect(Promise.resolve(1)).resolves.toBe(1);
+});
+
+it('fails with a rejection that no callback handles', async () => {
+    // oxlint-disable-next-line hypotes/valid-expect -- Not awaited on purpose
+    void expect(Promise.resolve(1)).resolves.toBe(2);
+    onTestFinished(() => {});
+
+    await expect(Promise.resolve(1)).resolves.toBe(1);
 });
 
 it('throws after starting an assertion in the body', () => {

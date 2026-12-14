@@ -48,21 +48,110 @@ interface ExpectResult {
     errors?: RecordedError[];
 }
 
-interface AsyncAssertion {
-    check: () => void;
-    /** Its place among the test's assertions, in the order that they started */
-    order: number;
-    promise: Promise<unknown>;
+/**
+ * A part of a test's run, which starts assertions: its function, one of its
+ * hooks, or a callback of its end. Whatever times the part out abandons it,
+ * and so the wait for the assertions that it started, and those that it
+ * starts if it goes on.
+ */
+export class TestPart {
+    #abandoned = false;
+    #limit: (<T>(awaited: Promise<T>) => Promise<T>) | undefined;
+
+    /** Ends the wait for the part's assertions, now and from now on */
+    abandon(): void {
+        this.#abandoned = true;
+    }
+
+    isAbandoned(): boolean {
+        return this.#abandoned;
+    }
+
+    /**
+     * Has a wait for the part's assertions go through `limit`, which rejects
+     * once the part's time is up
+     */
+    limitWith(limit: <T>(awaited: Promise<T>) => Promise<T>): void {
+        this.#limit = limit;
+    }
+
+    /** The promise, which rejects too once the part's time is up, if it has a limit */
+    wait<T>(awaited: Promise<T>): Promise<T> {
+        return this.#limit == null ? awaited : this.#limit(awaited);
+    }
 }
 
-/** Vitest's await check throws only if the caller didn't handle the promise. */
-function unawaited(check: () => void): boolean {
-    try {
-        check();
-        return false;
-    } catch {
-        return true;
+interface CurrentTest {
+    test: RunningTest;
+    part: TestPart;
+}
+
+const storage = new AsyncLocalStorage<CurrentTest>();
+
+/** A `.resolves` or a `.rejects`, from when it starts until it's judged */
+class AsyncAssertion {
+    /** The part that started it, if the test was the current one then */
+    readonly part: TestPart | undefined;
+    /** Fulfills once the assertion's promise settles, either way */
+    readonly settlement: Promise<void>;
+
+    readonly #check: () => void;
+    #settled = false;
+    #rejection: { error: unknown } | undefined;
+
+    constructor(
+        promise: Promise<unknown>,
+        check: () => void,
+        part: TestPart | undefined
+    ) {
+        this.part = part;
+        this.#check = check;
+        // Handles the rejection, which settling collects, so that Node
+        // doesn't report it as unhandled where nothing awaited it
+        this.settlement = promise.then(
+            () => this.#settle(),
+            (error: unknown) => this.#settle({ error })
+        );
     }
+
+    #settle(rejection?: { error: unknown }): void {
+        this.#settled = true;
+        this.#rejection = rejection;
+    }
+
+    isSettled(): boolean {
+        return this.#settled;
+    }
+
+    isRejected(): boolean {
+        return this.#rejection != null;
+    }
+
+    /**
+     * What it rejected with, if the caller hasn't handled its promise by
+     * now: Vitest's await check throws only then
+     */
+    unhandledRejection(): { error: unknown } | undefined {
+        if (this.#rejection == null) {
+            return undefined;
+        }
+
+        try {
+            this.#check();
+            return undefined;
+        } catch {
+            return this.#rejection;
+        }
+    }
+}
+
+/** Which rejections a wait for a test's assertions leaves for a later one */
+export interface SettleOptions {
+    /**
+     * Leaves the assertions that have rejected already to the next wait, so
+     * that what runs until then can still handle them
+     */
+    leaveRejected?: boolean;
 }
 
 /**
@@ -85,15 +174,17 @@ export class ExpectTask {
     readonly onFinished = {
         push: (check: () => void): void => {
             const promise = this.promises.pop();
+            const part = storage.getStore()?.part;
+
+            // A part that timed out is no longer the test's to wait for or
+            // to check, but its rejections are still handled.
+            if (part?.isAbandoned()) {
+                void promise?.catch(() => {});
+                return;
+            }
+
             if (promise != null) {
-                // Settlement will collect the error even if it rejects now.
-                void promise.catch(() => {});
-                this.#assertions ??= [];
-                this.#assertions.push({
-                    check,
-                    order: this.#started++,
-                    promise
-                });
+                this.#assertions.push(new AsyncAssertion(promise, check, part));
             }
             this.#onCheck(check);
         }
@@ -101,9 +192,8 @@ export class ExpectTask {
 
     readonly #onPending: () => void;
     readonly #onCheck: (check: () => void) => void;
-    #assertions: AsyncAssertion[] | undefined;
-    /** How many assertions with a promise the test has started */
-    #started = 0;
+    /** The assertions that no wait has taken yet, in the order that they started */
+    #assertions: AsyncAssertion[] = [];
     #result: ExpectResult | undefined;
 
     constructor(
@@ -131,39 +221,59 @@ export class ExpectTask {
     }
 
     /**
-     * What abandons the assertions that start from now on: a callback's
-     * deadline must also end the wait for its assertions. It tells them by
-     * their order, not by their place in the list, which settling takes
-     * while it waits.
+     * Waits for the test's assertions, and collects what those rejected with
+     * that the caller hasn't handled. It leaves out the assertions of a part
+     * that was abandoned, and collects the error of a part whose time is up
+     * while it waits for one of its assertions, which abandons the part.
      */
-    assertionsFromNow(): () => void {
-        const first = this.#started;
+    async settleAssertions(
+        errors: unknown[],
+        options: SettleOptions = {}
+    ): Promise<void> {
+        const left = options.leaveRejected ? this.#takeRejected() : [];
 
-        return () => {
-            this.#assertions = this.#assertions?.filter(
-                assertion => assertion.order < first
-            );
-        };
-    }
+        // Take each as its turn comes, not the list: a matcher may start
+        // another, and node:test starts teardown, with a wait of its own,
+        // if the test times out during this one.
+        for (
+            let assertion = this.#assertions.shift();
+            assertion != null;
+            assertion = this.#assertions.shift()
+        ) {
+            const { part } = assertion;
+            if (part?.isAbandoned()) {
+                continue;
+            }
 
-    /** Collects rejections the caller didn't already handle. */
-    async settleAssertions(errors: unknown[]): Promise<void> {
-        // Take each batch before awaiting it. A matcher may start another
-        // assertion, or node:test may start teardown if the body times out.
-        while (this.#assertions != null) {
-            const assertions = this.#assertions;
-            this.#assertions = undefined;
-
-            for (const { check, promise } of assertions) {
+            if (!assertion.isSettled()) {
                 try {
-                    await promise;
+                    await (part?.wait(assertion.settlement) ??
+                        assertion.settlement);
                 } catch (error) {
-                    if (unawaited(check)) {
-                        errors.push(error);
-                    }
+                    errors.push(error);
+                    continue;
                 }
             }
+
+            const rejection = assertion.unhandledRejection();
+            if (rejection != null) {
+                errors.push(rejection.error);
+            }
         }
+
+        this.#assertions.unshift(...left);
+    }
+
+    /** Takes the assertions that have rejected from those that wait */
+    #takeRejected(): AsyncAssertion[] {
+        const rejected: AsyncAssertion[] = [];
+        const others: AsyncAssertion[] = [];
+        for (const assertion of this.#assertions) {
+            (assertion.isRejected() ? rejected : others).push(assertion);
+        }
+        this.#assertions = others;
+
+        return rejected;
     }
 }
 
@@ -183,6 +293,8 @@ export class RunningTest {
     #withoutAssertions: Error | undefined;
     /** Whether the callbacks of the test's end are running */
     #finishing = false;
+    /** The parts whose functions haven't returned */
+    readonly #running = new Set<TestPart>();
 
     /**
      * The test of node:test's context, which schedules teardown when a
@@ -290,12 +402,39 @@ export class RunningTest {
         return callbacks.reverse();
     }
 
+    /** Starts a part of the test's run, which lasts until it's ended */
+    startPart(): TestPart {
+        const part = new TestPart();
+        this.#running.add(part);
+
+        return part;
+    }
+
+    /** Ends the part, whose function returned or threw */
+    endPart(part: TestPart): void {
+        this.#running.delete(part);
+    }
+
+    /**
+     * Abandons the parts that are still running once node:test ends the
+     * test: it has timed them out, so nothing waits for them any more
+     */
+    abandonRunningParts(): void {
+        for (const part of this.#running) {
+            part.abandon();
+        }
+        this.#running.clear();
+    }
+
     /**
      * Checks registered before teardown run in order with the callbacks.
      * Collect just the new checks here, never another round of user callbacks.
      */
-    async settleAssertions(errors: unknown[]): Promise<void> {
-        await this.#task.settleAssertions(errors);
+    async settleAssertions(
+        errors: unknown[],
+        options?: SettleOptions
+    ): Promise<void> {
+        await this.#task.settleAssertions(errors, options);
 
         const checks = this.#checks;
         this.#checks = undefined;
@@ -333,14 +472,29 @@ export class RunningTest {
     }
 }
 
-const storage = new AsyncLocalStorage<RunningTest>();
-
 /** The test whose function, hook, or callback is running, if one is */
 export function currentTest(): RunningTest | undefined {
-    return storage.getStore();
+    return storage.getStore()?.test;
 }
 
-/** Calls the function with the test as the current one */
-export function runAs<T>(test: RunningTest, fn: () => T): T {
-    return storage.run(test, fn);
+/** The part of the current test that is running, if a test is the current one */
+export function currentPart(): TestPart | undefined {
+    return storage.getStore()?.part;
+}
+
+/**
+ * Calls the function, with the test as the current one, as a part of the
+ * test's run, which ends once the function returns or throws
+ */
+export async function runAs<T>(
+    test: RunningTest,
+    fn: () => Awaitable<T>
+): Promise<T> {
+    const part = test.startPart();
+
+    try {
+        return await storage.run({ test, part }, fn);
+    } finally {
+        test.endPart(part);
+    }
 }

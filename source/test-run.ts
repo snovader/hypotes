@@ -28,6 +28,11 @@
 //   what another rejects with as an unhandled error of the run, and passes
 //   a test whose callback of `onTestFinished` didn't await one. The wait is
 //   the test's: one that never settles holds the test until its timeout.
+//   The wait for those of a function, a hook, or a callback ends when that
+//   times out, and a callback's timeout is for its assertions too.
+// - An assertion that has rejected by the time the function returns isn't
+//   judged then, as in Vitest, but at the test's end, if nothing has handled
+//   it by then, such as a callback. So `fails` doesn't judge it.
 // - node:test propagates a failing native subtest to its parent after the
 //   parent's after hooks, too late to run onTestFailed for that failure.
 // - node:test drops what an `after` hook throws once the test has failed, so
@@ -110,7 +115,7 @@ class TestRun {
     }
 
     /** Calls a function of the test, such as a hook, as the current test */
-    call<T>(fn: (context: TestContext) => T): T {
+    call<T>(fn: (context: TestContext) => Awaitable<T>): Promise<T> {
         const test = this.#test;
 
         return runAs(test, () => fn(test.context()));
@@ -151,7 +156,10 @@ class TestRun {
             thrown.push(error);
         }
 
-        await test.settleAssertions(thrown);
+        // As Vitest, wait for the assertions that are still to settle. One
+        // that has rejected is left to the test's end, by when a hook or a
+        // callback may have handled it.
+        await test.settleAssertions(thrown, { leaveRejected: true });
         if (thrown.length === 0) {
             try {
                 test.checkAssertions();
@@ -208,6 +216,10 @@ class TestRun {
         const test = this.#test;
         const errors: unknown[] = [];
 
+        // node:test starts teardown while the function or a hook still runs
+        // only if it timed that out
+        test.abandonRunningParts();
+
         await this.#callAll(test.takeFinished(), errors);
 
         // node:test has failed the test by now if a hook threw, or it timed out
@@ -251,8 +263,8 @@ function runOf(context: NodeTestContext): TestRun {
  */
 export function callInTest<T>(
     context: NodeTestContext,
-    fn: (context: TestContext) => T
-): T {
+    fn: (context: TestContext) => Awaitable<T>
+): Promise<T> {
     return runOf(context).call(fn);
 }
 

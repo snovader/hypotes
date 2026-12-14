@@ -83,6 +83,9 @@ export function afterEach(fn: AfterHook<TestContext>, timeout?: number): void {
  * Calls a hook of each test with the test's context, which node:test types
  * as a suite's too, as the current test
  */
-function callEach<T>(context: HookContext, fn: (context: TestContext) => T): T {
+function callEach<T>(
+    context: HookContext,
+    fn: (context: TestContext) => Awaitable<T>
+): Promise<T> {
     return callInTest(context as nodeTest.TestContext, fn);
 }

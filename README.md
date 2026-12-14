@@ -409,7 +409,10 @@ test, so these differ:
   function returns. Otherwise it reports the assertion's error as an unhandled
   error of the run. It also passes a test whose `onTestFinished` callback didn't
   await an assertion, which fails here. An assertion that never settles holds
-  the test until its timeout.
+  the test until its timeout, or until the timeout of the hook or the callback
+  that started it. An assertion that rejected before the test's function
+  returned fails the test only if nothing has handled it by the test's end, such
+  as an `onTestFinished` callback.
 - **Native subtests.** When a child declared with `t.test()` fails, node:test
   propagates that failure to the parent after its teardown hooks. A child
   failure alone therefore skips the parent's `onTestFailed` callbacks.
