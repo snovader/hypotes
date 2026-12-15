@@ -24,8 +24,7 @@ import { packedTarball, REPOSITORY } from './tarball.ts';
 /** The package's manifest in the repository */
 interface Manifest {
     name: string;
-    exports: Record<string, unknown>;
-    publishConfig: { exports: Record<string, { default: string }> };
+    exports: Record<string, { 'hypotes-dist': string }>;
     devDependencies: Record<string, string>;
 }
 
@@ -82,16 +81,26 @@ it('greets the name in the file', () => {
 `;
 
 /**
+ * The variables that the consumers' processes run without: the options that
+ * run the tests, such as the bundle's condition, the variable that makes a
+ * process a child of node:test's run, the colours that the output is compared
+ * without, and the variable with which the reporter would report the
+ * consumers' tests to the job of GitHub Actions that these tests run in
+ */
+const UNSET = new Set([
+    'NODE_OPTIONS',
+    'NODE_TEST_CONTEXT',
+    'FORCE_COLOR',
+    'GITHUB_ACTIONS'
+]);
+
+/**
  * The environment of the consumers' processes: this one's, without the
- * options that run the tests, such as the bundle's condition and the
- * variable that makes a process a child of node:test's run, and without the
- * settings that Yarn gives npm
+ * variables above, and without the settings that Yarn gives npm
  */
 const ENVIRONMENT = Object.fromEntries(
     Object.entries(process.env).filter(
-        ([name]) =>
-            !['NODE_OPTIONS', 'NODE_TEST_CONTEXT'].includes(name) &&
-            !name.startsWith('npm_')
+        ([name]) => !UNSET.has(name) && !name.startsWith('npm_')
     )
 );
 
@@ -171,19 +180,20 @@ describe('the installed package, without its optional peer dependencies', () => 
             ...subpaths.map(subpath => `${manifest.name}${subpath.slice(1)}`)
         ]);
 
+        // By the repository's condition for the bundle, which the bundle's
+        // tests import each entry point by, rather than by `publishConfig`,
+        // which Yarn wrote the installed exports from: an entry point that it
+        // names another's file for would resolve to what it names
         const installed = join(plain, 'node_modules', manifest.name);
-        const published = subpaths.map(
+        const bundled = subpaths.map(
             subpath =>
                 pathToFileURL(
-                    join(
-                        installed,
-                        manifest.publishConfig.exports[subpath].default
-                    )
+                    join(installed, manifest.exports[subpath]['hypotes-dist'])
                 ).href
         );
         expect(stderr).toBe('');
         expect(status).toBe(0);
-        expect(stdout.trimEnd().split(/\r?\n/)).toStrictEqual(published);
+        expect(stdout.trimEnd().split(/\r?\n/)).toStrictEqual(bundled);
     });
 
     it("runs the quick start's test with node --test", () => {
