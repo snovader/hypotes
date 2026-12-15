@@ -18,7 +18,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { npm, run, type Result } from '@snovader/pack';
-import { afterAll, describe, expect, it } from 'hypotes';
+import { afterAll, beforeAll, describe, expect, it } from 'hypotes';
 import { packedTarball, REPOSITORY } from './tarball.ts';
 
 /** The package's manifest in the repository */
@@ -163,12 +163,24 @@ function createConsumer(name: string, packages: string[]): string {
     return consumer;
 }
 
-const tarball = packedTarball();
-const plain = createConsumer('plain', [tarball]);
-const mocking = createConsumer('mocking', [
-    tarball,
-    ...MOCK_PEERS.map(peer => `${peer}@${manifest.devDependencies[peer]}`)
-]);
+/** The consumer without the optional peer dependencies */
+let plain: string;
+
+/** The consumer with those that `vi.mock()` needs */
+let mocking: string;
+
+// In a hook, rather than as the module loads, so that the `afterAll` above
+// removes the consumers' directory where the tarball is missing or an
+// installation fails too
+beforeAll(() => {
+    const tarball = packedTarball();
+
+    plain = createConsumer('plain', [tarball]);
+    mocking = createConsumer('mocking', [
+        tarball,
+        ...MOCK_PEERS.map(peer => `${peer}@${manifest.devDependencies[peer]}`)
+    ]);
+});
 
 describe('the installed package, without its optional peer dependencies', () => {
     it("resolves each entry point to its bundle in the consumer's node_modules", () => {
