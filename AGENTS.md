@@ -273,10 +273,12 @@ intent, not a requirement to preserve every detail.
   as in CI, and fail without one rather than pack it again. `yarn unpack`
   empties `dist/` and unpacks the tarball's build into it, for
   `yarn test:bundle`. `test/packed/consumer.ts` installs the tarball with npm in
-  temporary projects, one without the optional peer dependencies and one with
-  oxc-parser and magic-string, and runs the command, `hypotes/register` and the
-  README's tests there, without the repository's conditions. It isn't named
-  `.test.ts`, so `yarn test` leaves it out, and `yarn test:consumer` runs it.
+  three temporary projects without the repository's conditions. With no optional
+  peers, it checks the installed command, the lint plugin, the quick start and
+  the error for missing mock dependencies. The other projects run the README's
+  module mock with oxc-parser and magic-string and its property test with
+  fast-check. The file isn't named `.test.ts`, so `yarn test` leaves it out, and
+  `yarn test:consumer` runs it.
 - Prefer property tests, with fast-check.
 - Use generic shapes in examples and tests, rather than the formats of any one
   application.
@@ -475,11 +477,12 @@ intent, not a requirement to preserve every detail.
   its tests ran on, with `npm publish`, through npm's trusted publishing, with
   provenance. The shared `publish-packed-package` action checks that the tarball
   is the package's, at the tag's version, before it publishes. The job installs
-  and builds nothing. A release marked as a pre-release goes under npm's `next`
+  and builds nothing. It runs in the `npm` environment, which waits for the
+  owner's approval. A release marked as a pre-release goes under npm's `next`
   tag, and others under `latest`. The repository's rules keep `v*` tags from
   being moved or deleted, so a release that went wrong takes a new version.
-- Pack only with Yarn, which replaces the exports with those of `publishConfig`.
-  npm keeps the source's, which the package leaves out, so `prepack` fails under
-  any other package manager, with the `require-yarn` command of
-  `@snovader/pack`. npm publishes a tarball that Yarn packed as it is, without
-  `prepack`.
+- Pack only with Yarn, which replaces the exports and the bin with those of
+  `publishConfig`. npm keeps the source's, which the package leaves out, so
+  `prepack` fails under any other package manager, with the `require-yarn`
+  command of `@snovader/pack`. npm publishes a tarball that Yarn packed as it
+  is, without `prepack`.

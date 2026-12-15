@@ -1,12 +1,13 @@
 // The package as its users install it: the packed tarball, installed with npm
 // in projects outside the repository, which Node runs without the
 // repository's conditions. One project has none of the optional peer
-// dependencies, as `npm install --save-dev hypotes` leaves it, and the other
-// the two that `hypotes/register` mocks modules with. `yarn test:consumer`
+// dependencies, as `npm install --save-dev hypotes` leaves it. The others
+// install just the peers for module mocks or property tests. `yarn test:consumer`
 // runs this, apart from the other tests, after `yarn pack:all`, or in CI on
 // the tarball that the Pack job packed, which is the one that a release
 // publishes.
 import {
+    existsSync,
     mkdirSync,
     mkdtempSync,
     readFileSync,
@@ -17,7 +18,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { npm, run, type Result } from '@snovader/pack';
+import { npm, run, succeed, type Result } from '@snovader/pack';
 import { afterAll, beforeAll, describe, expect, it } from 'hypotes';
 import { packedTarball, REPOSITORY } from './tarball.ts';
 
@@ -32,9 +33,6 @@ const manifest = JSON.parse(
     readFileSync(join(REPOSITORY, 'package.json'), 'utf8')
 ) as Manifest;
 
-/** The optional peer dependencies that `vi.mock()` needs */
-const MOCK_PEERS = ['oxc-parser', 'magic-string'];
-
 /** The quick start's test, which needs no preload */
 const SUM_TEST = `import { describe, expect, it, vi } from 'hypotes';
 
@@ -48,6 +46,18 @@ describe('sum', () => {
         [1, 2].forEach(callback);
         expect(callback).toHaveBeenCalledTimes(2);
     });
+});
+`;
+
+/** The README's property test */
+const SORT_TEST = `import { expect } from 'hypotes';
+import { fc, it } from 'hypotes/fast-check';
+
+it.prop([fc.array(fc.integer())])('sorts in order', values => {
+    const sorted = values.toSorted((a, b) => a - b);
+    for (let index = 1; index < sorted.length; index++) {
+        expect(sorted[index - 1]).toBeLessThanOrEqual(sorted[index]);
+    }
 });
 `;
 
@@ -120,31 +130,30 @@ function npmIn(consumer: string, args: string[]): Result {
     return npm(args, { cwd: consumer, env: ENVIRONMENT });
 }
 
-/** Runs Node in a consumer, with plain Node's options, to its end */
-function node(consumer: string, args: string[]): Result {
-    return run(process.execPath, args, { cwd: consumer, env: ENVIRONMENT });
+/** Runs Node in a consumer and includes both streams in a failure */
+function node(consumer: string, args: string[]): string {
+    return succeed(process.execPath, args, { cwd: consumer, env: ENVIRONMENT });
 }
 
-/**
- * Creates a consumer, a project of its own with the tests above, that
- * installs the tarball and other packages with npm, as a user installs them,
- * without install scripts
- */
-function createConsumer(name: string, packages: string[]): string {
-    const consumer = join(sandbox, name);
-    mkdirSync(join(consumer, 'src'), { recursive: true });
-    mkdirSync(join(consumer, 'test'));
+/** The link or Windows command script that npm installs for a package's bin */
+function installedCommand(consumer: string, name: string): string {
+    const file = process.platform === 'win32' ? `${name}.cmd` : name;
 
-    const files = {
-        'package.json': `${JSON.stringify({ private: true, type: 'module' })}\n`,
-        'name.txt': 'Grace\n',
-        'src/greet.ts': GREET,
-        'test/greet.test.ts': GREET_TEST,
-        'test/sum.test.ts': SUM_TEST
-    };
-    for (const [file, text] of Object.entries(files)) {
-        writeFileSync(join(consumer, file), text);
-    }
+    return join(consumer, 'node_modules', '.bin', file);
+}
+
+/** Installs the tarball and the selected peers in a project of their own */
+function createConsumer(
+    name: string,
+    tarball: string,
+    peers: string[]
+): string {
+    const consumer = join(sandbox, name);
+    mkdirSync(join(consumer, 'test'), { recursive: true });
+    writeFileSync(
+        join(consumer, 'package.json'),
+        `${JSON.stringify({ private: true, type: 'module' })}\n`
+    );
 
     const install = npmIn(consumer, [
         'install',
@@ -152,7 +161,8 @@ function createConsumer(name: string, packages: string[]): string {
         '--no-audit',
         '--no-fund',
         '--package-lock=false',
-        ...packages
+        tarball,
+        ...peers.map(peer => `${peer}@${manifest.devDependencies[peer]}`)
     ]);
     if (install.status !== 0) {
         throw new Error(
@@ -163,11 +173,22 @@ function createConsumer(name: string, packages: string[]): string {
     return consumer;
 }
 
+/** The same example runs with and without the peers that vi.mock() needs */
+function writeMockExample(consumer: string): void {
+    mkdirSync(join(consumer, 'src'));
+    writeFileSync(join(consumer, 'name.txt'), 'Grace\n');
+    writeFileSync(join(consumer, 'src/greet.ts'), GREET);
+    writeFileSync(join(consumer, 'test/greet.test.ts'), GREET_TEST);
+}
+
 /** The consumer without the optional peer dependencies */
 let plain: string;
 
 /** The consumer with those that `vi.mock()` needs */
 let mocking: string;
+
+/** The consumer with fast-check alone */
+let properties: string;
 
 // In a hook, rather than as the module loads, so that the `afterAll` above
 // removes the consumers' directory where the tarball is missing or an
@@ -175,27 +196,33 @@ let mocking: string;
 beforeAll(() => {
     const tarball = packedTarball();
 
-    plain = createConsumer('plain', [tarball]);
-    mocking = createConsumer('mocking', [
-        tarball,
-        ...MOCK_PEERS.map(peer => `${peer}@${manifest.devDependencies[peer]}`)
+    plain = createConsumer('plain', tarball, []);
+    writeFileSync(join(plain, 'test/sum.test.ts'), SUM_TEST);
+    writeMockExample(plain);
+
+    mocking = createConsumer('mocking', tarball, [
+        'oxc-parser',
+        'magic-string'
     ]);
+    writeMockExample(mocking);
+
+    properties = createConsumer('properties', tarball, ['fast-check']);
+    writeFileSync(join(properties, 'test/sort.test.ts'), SORT_TEST);
 });
 
 describe('the installed package, without its optional peer dependencies', () => {
     it("resolves each entry point to its bundle in the consumer's node_modules", () => {
         const subpaths = Object.keys(manifest.exports);
-        const { status, stdout, stderr } = node(plain, [
+        const resolved = node(plain, [
             '--input-type=module',
             '--eval',
             'for (const specifier of process.argv.slice(1)) console.log(import.meta.resolve(specifier));',
             ...subpaths.map(subpath => `${manifest.name}${subpath.slice(1)}`)
         ]);
 
-        // By the repository's condition for the bundle, which the bundle's
-        // tests import each entry point by, rather than by `publishConfig`,
-        // which Yarn wrote the installed exports from: an entry point that it
-        // names another's file for would resolve to what it names
+        // Yarn takes the installed exports from publishConfig. Compare them
+        // with the targets the bundle's tests use, so a wrong target in
+        // publishConfig fails even when the file exists.
         const installed = join(plain, 'node_modules', manifest.name);
         const bundled = subpaths.map(
             subpath =>
@@ -203,21 +230,31 @@ describe('the installed package, without its optional peer dependencies', () => 
                     join(installed, manifest.exports[subpath]['hypotes-dist'])
                 ).href
         );
-        expect(stderr).toBe('');
-        expect(status).toBe(0);
-        expect(stdout.trimEnd().split(/\r?\n/)).toStrictEqual(bundled);
+        expect(resolved.trimEnd().split(/\r?\n/)).toStrictEqual(bundled);
+    });
+
+    it('loads the lint plugin without oxlint at runtime', () => {
+        const output = node(plain, [
+            '--input-type=module',
+            '--eval',
+            "import plugin from 'hypotes/oxlint'; console.log(plugin.meta.name);"
+        ]);
+
+        expect(output.trimEnd()).toBe('hypotes');
     });
 
     it("runs the quick start's test with node --test", () => {
-        const { status, stdout } = node(plain, ['--test', 'test/sum.test.ts']);
+        const stdout = node(plain, ['--test', 'test/sum.test.ts']);
 
         expect(stdout).toContain('ℹ pass 2\n');
         expect(stdout).toContain('ℹ fail 0\n');
-        expect(status).toBe(0);
     });
 
     it('runs the test with the hypotes command, through its preload and reporter', () => {
-        const { status, stdout } = npmIn(plain, [
+        // npm exec can select a global command or a differently named bin.
+        expect(existsSync(installedCommand(plain, 'hypotes'))).toBe(true);
+
+        const { status, stdout, stderr } = npmIn(plain, [
             'exec',
             '--offline',
             '--no',
@@ -226,17 +263,16 @@ describe('the installed package, without its optional peer dependencies', () => 
             'test/sum.test.ts'
         ]);
 
+        expect(status, stdout + stderr).toBe(0);
         expect(stdout).toMatch(/Tests +2 passed \(2\)/);
-        expect(status).toBe(0);
     });
 
     it('says which peer dependencies vi.mock() needs', () => {
-        const { status, stdout, stderr } = node(plain, [
-            '--import',
-            'hypotes/register',
-            '--test',
-            'test/greet.test.ts'
-        ]);
+        const { status, stdout, stderr } = run(
+            process.execPath,
+            ['--import', 'hypotes/register', '--test', 'test/greet.test.ts'],
+            { cwd: plain, env: ENVIRONMENT }
+        );
 
         expect(stdout + stderr).toContain(
             'hypotes/register hoists vi.mock() with oxc-parser and magic-string, its optional peer dependencies, which are missing'
@@ -247,7 +283,7 @@ describe('the installed package, without its optional peer dependencies', () => 
 
 describe('the installed package, with oxc-parser and magic-string', () => {
     it("mocks a module with hypotes/register, as the README's example does", () => {
-        const { status, stdout } = node(mocking, [
+        const stdout = node(mocking, [
             '--import',
             'hypotes/register',
             '--test',
@@ -256,6 +292,14 @@ describe('the installed package, with oxc-parser and magic-string', () => {
 
         expect(stdout).toContain('ℹ pass 1\n');
         expect(stdout).toContain('ℹ fail 0\n');
-        expect(status).toBe(0);
+    });
+});
+
+describe('the installed package, with fast-check', () => {
+    it('runs a property with hypotes/fast-check', () => {
+        const stdout = node(properties, ['--test', 'test/sort.test.ts']);
+
+        expect(stdout).toContain('ℹ pass 1\n');
+        expect(stdout).toContain('ℹ fail 0\n');
     });
 });
