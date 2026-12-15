@@ -99,11 +99,16 @@
     "format:write": "oxfmt",
     "lint:check": "oxlint",
     "lint:write": "oxlint --fix",
+    "pack:all": "yarn pack --out \"$PROJECT_CWD/packed/%s.tgz\"",
     "prepack": "require-yarn && yarn build",
     "test": "node --import hypotes/register --test 'test/**/*.test.ts'",
-    "test:dist": "yarn build && NODE_OPTIONS=--conditions=hypotes-dist yarn test",
+    "test:bundle": "NODE_OPTIONS=--conditions=hypotes-dist yarn test",
+    "test:consumer": "node --test test/packed/consumer.ts",
+    "test:dist": "yarn build && yarn test:bundle",
+    "test:packed": "yarn unpack && yarn test:bundle && yarn test:consumer",
     "test:watch": "node --import hypotes/register --test --watch 'test/**/*.test.ts'",
-    "typecheck": "tsrs -p . --fast"
+    "typecheck": "tsrs -p . --fast",
+    "unpack": "node test/packed/unpack.ts"
   },
   "dependencies": {
     "@sinonjs/fake-timers": "15.4.0",
@@ -134,7 +139,7 @@
   },
   "devDependencies": {
     "@snovader/oxc-config": "^0.6.0",
-    "@snovader/pack": "^0.1.0",
+    "@snovader/pack": "^0.2.0",
     "@snovader/source-map": "^0.1.1",
     "@snovader/tsconfig": "^0.2.0",
     "@types/node": "^26.6.6",

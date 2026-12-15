@@ -268,6 +268,17 @@ intent, not a requirement to preserve every detail.
   beside the bundle's. That suits a module without state, such as `equals.ts`;
   test one that holds state, such as `tests.ts` or `mocks.ts`, through the
   exports.
+- The tests in `test/packed/` take the package's packed tarball, which
+  `yarn pack:all` packs into `packed/`, or the one that `SNOVADER_PACKED` names,
+  as in CI, and fail without one rather than pack it again. `yarn unpack`
+  empties `dist/` and unpacks the tarball's build into it, for
+  `yarn test:bundle`. `test/packed/consumer.ts` installs the tarball with npm in
+  three temporary projects without the repository's conditions. With no optional
+  peers, it checks the installed command, the lint plugin, the quick start and
+  the error for missing mock dependencies. The other projects run the README's
+  module mock with oxc-parser and magic-string and its property test with
+  fast-check. The file isn't named `.test.ts`, so `yarn test` leaves it out, and
+  `yarn test:consumer` runs it.
 - Prefer property tests, with fast-check.
 - Use generic shapes in examples and tests, rather than the formats of any one
   application.
@@ -342,7 +353,7 @@ intent, not a requirement to preserve every detail.
 - `yarn build` bundles each entry point into `dist/` with rolldown, with the
   modules that entry points share in a chunk, and tsc writes the declarations.
   In this repository, the package's exports name the source, or the bundle with
-  the `hypotes-dist` condition, which `yarn test:dist` runs the tests on; the
+  the `hypotes-dist` condition, which `yarn test:bundle` runs the tests on; the
   published package's, in `publishConfig`, name the bundle. A new entry point
   goes in `rolldown.config.ts`, in both exports, and in the pattern of oxlint's
   `no-restricted-imports`. `bin` names the command's source, and
@@ -446,21 +457,32 @@ intent, not a requirement to preserve every detail.
 - Run the checks from the repository's root: `yarn format:check`,
   `yarn lint:check`, `yarn typecheck`, `yarn test`, and `yarn test:dist`, which
   builds the package and runs the tests on the bundle, with the bundle's
-  `hypotes/register`. `.github/workflows/ci.yml` runs the same checks in CI, and
-  the tests on each supported version of Node on Ubuntu, and on the oldest and
-  the latest on macOS and Windows.
+  `hypotes/register`. To test what's published, run `yarn pack:all`, which packs
+  the package into `packed/`, and `yarn test:packed`, which runs the tests on
+  its bundle and installs it in consumers.
+- `.github/workflows/ci.yml` runs the same checks in CI, and the tests on each
+  supported version of Node on Ubuntu, and on the oldest and the latest on macOS
+  and Windows. Its Pack job packs the package once, on Ubuntu, with the shared
+  `pack-packages` action of `snovader/tooling`, which checks the tarball and
+  uploads it. Each test job takes it with `use-packed-packages`, and runs
+  `yarn test`, then `yarn unpack`, `yarn test:bundle` and `yarn test:consumer`
+  on it. The actions are pinned to a commit of `snovader/tooling`.
 
 ### Releasing
 
 - A release on GitHub publishes the package. Set `version` in `package.json` in
   a pull request, then publish a release whose tag names it, as `v1.2.3`.
   `.github/workflows/release.yml` checks that the tag names the version, runs
-  `ci.yml` on the tag, and publishes with `yarn npm publish`, through npm's
-  trusted publishing, with provenance. A release marked as a pre-release goes
-  under npm's `next` tag, and others under `latest`. The repository's rules keep
-  `v*` tags from being moved or deleted, so a release that went wrong takes a
-  new version.
-- Pack and publish only with Yarn, which replaces the exports with those of
+  `ci.yml` on the tag, and publishes the tarball that its Pack job packed and
+  its tests ran on, with `npm publish`, through npm's trusted publishing, with
+  provenance. The shared `publish-packed-package` action checks that the tarball
+  is the package's, at the tag's version, before it publishes. The job installs
+  and builds nothing. It runs in the `npm` environment, which waits for the
+  owner's approval. A release marked as a pre-release goes under npm's `next`
+  tag, and others under `latest`. The repository's rules keep `v*` tags from
+  being moved or deleted, so a release that went wrong takes a new version.
+- Pack only with Yarn, which replaces the exports and the bin with those of
   `publishConfig`. npm keeps the source's, which the package leaves out, so
   `prepack` fails under any other package manager, with the `require-yarn`
-  command of `@snovader/pack`.
+  command of `@snovader/pack`. npm publishes a tarball that Yarn packed as it
+  is, without `prepack`.
