@@ -15,14 +15,11 @@ import {
     writeFileSync
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { run } from '@snovader/pack';
+import { npm, run, type Result } from '@snovader/pack';
 import { afterAll, describe, expect, it } from 'hypotes';
 import { packedTarball, REPOSITORY } from './tarball.ts';
-
-/** What a process printed, and its exit code */
-type Run = ReturnType<typeof run>;
 
 /** The package's manifest in the repository */
 interface Manifest {
@@ -107,32 +104,15 @@ const sandbox = realpathSync(mkdtempSync(join(tmpdir(), 'hypotes-consumer-')));
 afterAll(() => rmSync(sandbox, { recursive: true, force: true }));
 
 /**
- * The command that runs npm, and the arguments before its own. Windows has
- * npm as npm.cmd, a script that a process starts only through a shell, so
- * there it runs the npm that comes with Node, beside it, with Node.
+ * Runs npm in a consumer, to its end, with the consumers' environment. On
+ * Windows it's the npm beside Node, as npm.cmd starts only through a shell.
  */
-function npmCommand(): [string, string[]] {
-    if (process.platform !== 'win32') {
-        return ['npm', []];
-    }
-
-    const nodeFolder = dirname(process.execPath);
-    const cli = join(nodeFolder, 'node_modules', 'npm', 'bin', 'npm-cli.js');
-    return [process.execPath, [cli]];
-}
-
-/** Runs npm in a consumer, to its end */
-function npm(consumer: string, args: string[]): Run {
-    const [command, before] = npmCommand();
-
-    return run(command, [...before, ...args], {
-        cwd: consumer,
-        env: ENVIRONMENT
-    });
+function npmIn(consumer: string, args: string[]): Result {
+    return npm(args, { cwd: consumer, env: ENVIRONMENT });
 }
 
 /** Runs Node in a consumer, with plain Node's options, to its end */
-function node(consumer: string, args: string[]): Run {
+function node(consumer: string, args: string[]): Result {
     return run(process.execPath, args, { cwd: consumer, env: ENVIRONMENT });
 }
 
@@ -157,7 +137,7 @@ function createConsumer(name: string, packages: string[]): string {
         writeFileSync(join(consumer, file), text);
     }
 
-    const install = npm(consumer, [
+    const install = npmIn(consumer, [
         'install',
         '--ignore-scripts',
         '--no-audit',
@@ -215,7 +195,7 @@ describe('the installed package, without its optional peer dependencies', () => 
     });
 
     it('runs the test with the hypotes command, through its preload and reporter', () => {
-        const { status, stdout } = npm(plain, [
+        const { status, stdout } = npmIn(plain, [
             'exec',
             '--offline',
             '--no',
