@@ -138,9 +138,12 @@ describe('vi.mock', () => {
 });
 
 describe('vi.doMock', () => {
-    afterEach(() => {
+    function unmockLater(): void {
         vi.doUnmock('./fixtures/later.ts');
-    });
+    }
+
+    afterEach(unmockLater);
+    const mockCleanup = { plugins: [fc.afterEach(unmockLater)] };
 
     it('should mock the module for the dynamic imports after it, until disposed', async () => {
         const before = await import('./fixtures/later.ts');
@@ -211,8 +214,9 @@ describe('vi.doMock', () => {
         async specifier => {
             const before: unknown = await import(specifier).catch((error: unknown) => error);
             const mocked = vi.doMock(specifier, () => ({ value: specifier }));
-            const during = (await import(specifier)) as { value: string };
-            mocked[Symbol.dispose]();
+            const during: { value: string } = await import(specifier).finally(() =>
+                mocked[Symbol.dispose]()
+            );
             const after: unknown = await import(specifier).catch((error: unknown) => error);
 
             expect(before).toBeInstanceOf(Error);
@@ -230,7 +234,7 @@ describe('vi.doMock', () => {
         expect(error).toMatchObject({ code: 'ERR_MODULE_NOT_FOUND' });
     });
 
-    property.prop([fc.dictionary(fc.string(), fc.anything())])(
+    property.prop([fc.dictionary(fc.string(), fc.anything())], mockCleanup)(
         "should export the factory's exports, by any name",
         async exports => {
             vi.doMock('./fixtures/later.ts', () => exports);
