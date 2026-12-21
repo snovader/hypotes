@@ -106,13 +106,9 @@ describe('vi.waitFor', () => {
 });
 
 describe('vi.waitUntil', () => {
-    property.prop(
-        [
-            fc.array(fc.constantFrom(false, 0, '', null, undefined), { maxLength: 3 }),
-            fc.anything().filter(Boolean)
-        ],
-        { numRuns: 20 }
-    )(
+    property.prop([fc.array(fc.falsy(), { maxLength: 3 }), fc.anything().filter(Boolean)], {
+        numRuns: 20
+    })(
         "should call the function until its value isn't falsy, and resolve with it",
         async (falsy, value) => {
             const values = [...falsy, value];
@@ -144,7 +140,7 @@ describe('vi.waitUntil', () => {
         expect([throws, rejects].map(callback => callback.mock.calls.length)).toEqual([1, 1]);
     });
 
-    property.prop([fc.constantFrom(false, 0, '', null, undefined), fc.boolean()], { numRuns: 10 })(
+    property.prop([fc.falsy(), fc.boolean()], { numRuns: 10 })(
         "should reject with its timeout's error at once, when the function's error is falsy",
         async (falsy, rejects) => {
             const callback = vi.fn(() => {
