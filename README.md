@@ -294,15 +294,16 @@ apart from the differences below.
 ### `hypotes/fast-check`
 
 Property tests, declared with `it.prop()` as `@fast-check/vitest` declares them.
-It exports `it`, `test`, and fast-check's `fc`. A failure reports the shrunk
-counterexample, with the seed and path that replay it. Each property is one
-test. Its assertion count includes all runs of its predicate.
+It exports `it`, `test`, and fast-check's `fc`. Each property is one test. Its
+assertion count includes all runs of its predicate.
 
-It needs fast-check:
+Install fast-check 5.0.1 or a later 5.x release.
 
 ```bash
-npm install --save-dev fast-check
+npm install --save-dev fast-check@5
 ```
+
+In `test/sort.test.ts`, check that sorting puts the values in order.
 
 ```ts
 import { expect } from 'hypotes';
@@ -315,6 +316,16 @@ it.prop([fc.array(fc.integer())])('sorts in order', values => {
     }
 });
 ```
+
+`it.prop()` passes only the generated values to the predicate. It awaits a
+returned promise even if the predicate isn't declared `async`. A thrown error, a
+rejected promise or a `false` result fails the property. A failure reports the
+shrunk counterexample, with the seed and path that replay it.
+
+The optional second argument to `it.prop()` goes to `fc.assert()`. If you're
+upgrading from fast-check 4, see the
+[migration guide](https://fast-check.dev/docs/migration-guide/from-4.x-to-5.x/).
+Some options, such as the timeout for each run, are now plugins.
 
 ### `hypotes/oxlint`
 

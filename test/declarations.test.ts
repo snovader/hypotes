@@ -168,7 +168,10 @@ describe('declarations', () => {
         'vi.fn records calls for the matchers',
         'prop takes parameters',
         'prop ran 7 times',
+        'prop passes only the generated values',
         'prop takes a record',
+        'prop accepts a promise from a regular function',
+        'prop awaits a callable thenable',
         'each is on the property API too, 1'
     ])('should run and pass "%s"', title => {
         expect(resultOf(title)).toMatchObject({ passed: true, skipped: false, todo: false });
@@ -200,13 +203,25 @@ describe('declarations', () => {
         ['options after the function of each row throw', OPTIONS_AFTER_FUNCTION],
         ['two functions throw, as in Vitest', 'TypeError: Cannot use two functions as arguments'],
         ['prop awaits an async predicate', 'Property failed'],
-        ['prop rejects a promise from a function that is not async', 'returned a promise'],
-        ['prop fails on false', 'Property failed']
+        ['prop fails on a rejected promise', 'expected 0 to be less than 0'],
+        ['prop awaits plugins for a synchronous predicate', 'plugin rejected'],
+        ['prop fails on false', 'Property failed'],
+        ['prop fails on null', 'Property failed by returning false']
     ])('should fail "%s"', (title, message) => {
         const result = resultOf(title);
 
         expect(result.passed).toBe(false);
         expect(result.error).toContain(message);
+    });
+
+    it('should report how to replay a shrunk failure when a promise resolves to false', () => {
+        const { passed, error } = resultOf('prop fails when a promise resolves to false');
+
+        expect(passed).toBe(false);
+        expect(error).toContain('Property failed by returning false');
+        expect(error).toContain('Counterexample: [0]');
+        expect(error).toContain('seed: 42');
+        expect(error).toContain('path: "0:0"');
     });
 
     it.each([

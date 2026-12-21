@@ -7,7 +7,6 @@ import {
     parseArguments,
     type Declare,
     type TestAPI,
-    type TestFunction,
     type TestOptions
 } from './tests.ts';
 
@@ -15,7 +14,7 @@ export { fc };
 
 type Awaitable<T> = PromiseLike<T> | T;
 
-/** A property's predicate, which fails it by throwing or returning false */
+/** A predicate fails its property by throwing, rejecting or returning false. */
 type Predicate<Values extends unknown[]> = (
     ...values: Values
 ) => Awaitable<boolean | void>;
@@ -23,27 +22,28 @@ type Predicate<Values extends unknown[]> = (
 export interface PropAPI {
     /**
      * Declares a test of a property, which checks the predicate against the
-     * values of the arbitraries, in a tuple or a record. A failure reports
-     * the counterexample, shrunk, with the seed and path that replay it. An
-     * async predicate runs as an async property.
+     * values of the arbitraries, in a tuple or a record. A promise returned
+     * by the predicate is awaited. A failure reports the counterexample,
+     * shrunk, with the seed and path that replay it.
      *
      *     it.prop([fc.nat(), fc.string()])('should ...', (count, text) => { ... });
      *     it.prop({ count: fc.nat() })('should ...', ({ count }) => { ... });
      */
     prop<Values extends [unknown, ...unknown[]]>(
         arbitraries: { [K in keyof Values]: fc.Arbitrary<Values[K]> },
-        parameters?: fc.Parameters<Values>
+        // Infer the values from the arbitraries alone. A plugin that accepts
+        // any values, such as fc.timeout(), would infer unknown for them.
+        parameters?: NoInfer<fc.Parameters<Values>>
     ): Declare<Predicate<Values>>;
     prop<Values extends Record<string, unknown>>(
         arbitraries: { [K in keyof Values]: fc.Arbitrary<Values[K]> },
-        parameters?: fc.Parameters<[Values]>
+        parameters?: NoInfer<fc.Parameters<[Values]>>
     ): Declare<Predicate<[Values]>>;
 }
 
-type AnyPredicate = (...values: unknown[]) => Awaitable<boolean | void>;
-type Arbitraries =
-    | Array<fc.Arbitrary<unknown>>
-    | Record<string, fc.Arbitrary<unknown>>;
+type AnyPredicate = Predicate<unknown[]>;
+type ArbitraryTuple = [fc.Arbitrary<unknown>, ...Array<fc.Arbitrary<unknown>>];
+type Arbitraries = ArbitraryTuple | Record<string, fc.Arbitrary<unknown>>;
 
 /** `it` and `test`, whose modifiers, such as `skip`, have `prop` too */
 export const it: TestAPI<PropAPI> & PropAPI = createTestAPI(define => ({
@@ -58,66 +58,35 @@ export const it: TestAPI<PropAPI> & PropAPI = createTestAPI(define => ({
             const { fn: predicate, options } = parseArguments(first, second);
             const test =
                 predicate &&
-                ((() =>
-                    assertProperty(
-                        name,
-                        arbitraries,
-                        parameters,
-                        predicate
-                    )) as TestFunction);
+                (() => assertProperty(arbitraries, parameters, predicate));
 
             define(name, options, test, site);
         }
 })) as TestAPI<PropAPI> & PropAPI;
 export const test: TestAPI<PropAPI> & PropAPI = it;
 
-/**
- * Runs the property, async if its predicate is an async function, which
- * fast-check has to await
- */
+/** Runs all the examples and shrinks any failure within the same test. */
 function assertProperty(
-    name: string,
     arbitraries: Arbitraries,
     parameters: fc.Parameters<unknown[]> | undefined,
     predicate: AnyPredicate
-): Promise<void> | undefined {
-    const values = Array.isArray(arbitraries)
+): Promise<void> {
+    const values: ArbitraryTuple = Array.isArray(arbitraries)
         ? arbitraries
         : [fc.record(arbitraries)];
 
-    if (
-        Object.prototype.toString.call(predicate) === '[object AsyncFunction]'
-    ) {
-        const property = fc.asyncProperty(
-            ...(values as [fc.Arbitrary<unknown>]),
-            predicate as (...values: unknown[]) => Promise<boolean | void>
-        );
-        return fc.assert(property, parameters);
-    }
+    const property = fc.property(...values, (...args) => {
+        // fast-check appends its execution context. A predicate with rest
+        // parameters should receive only the generated values.
+        args.pop();
+        const result = predicate(...args);
 
-    const property = fc.property(
-        ...(values as [fc.Arbitrary<unknown>]),
-        (...args: unknown[]) => checkSync(name, predicate(...args))
-    );
-    fc.assert(property, parameters);
-    return undefined;
-}
+        // fast-check types async results as Promise. Its typeof check
+        // misses callable thenables and tries to read .then on null.
+        return result === undefined || typeof result === 'boolean'
+            ? result
+            : Promise.resolve(result);
+    });
 
-/**
- * A synchronous property's result, which a promise isn't: fast-check would
- * take it as passing without awaiting it
- */
-function checkSync(
-    name: string,
-    result: Awaitable<boolean | void>
-): boolean | void {
-    if (
-        typeof (result as PromiseLike<unknown> | undefined)?.then === 'function'
-    ) {
-        throw new TypeError(
-            `The predicate of "${name}" returned a promise, which only an async function's is awaited`
-        );
-    }
-
-    return result as boolean | void;
+    return fc.assert(property, parameters);
 }
