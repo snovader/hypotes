@@ -327,6 +327,28 @@ upgrading from fast-check 4, see the
 [migration guide](https://fast-check.dev/docs/migration-guide/from-4.x-to-5.x/).
 Some options, such as the timeout for each run, are now plugins.
 
+For work that can be cancelled, use `it.prop.withContext()` or
+`test.prop.withContext()`. The predicate receives fast-check's
+[execution context](https://fast-check.dev/docs/api/interfaces/PredicateExecutionContext/)
+after the generated values or the record. Its `signal` is optional.
+
+In `test/delay.test.ts`, `fc.timeout(1000)` gives each run one second. If it
+times out, the run fails and the signal cancels the pending timer.
+
+```ts
+import { setTimeout as delay } from 'node:timers/promises';
+import { expect } from 'hypotes';
+import { fc, it } from 'hypotes/fast-check';
+
+it.prop.withContext([fc.string()], { plugins: [fc.timeout(1000)] })(
+    'resolves with the value after a delay',
+    async (value, { signal }) => {
+        const result = await delay(1, value, { signal });
+        expect(result).toBe(value);
+    }
+);
+```
+
 ### `hypotes/oxlint`
 
 Lint rules for tests, as an oxlint JS plugin, which [Lint rules](#lint-rules)

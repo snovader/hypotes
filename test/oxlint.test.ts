@@ -69,6 +69,13 @@ tester.run('expect-expect', plugin.rules['expect-expect'], {
             errors: [{ message: NO_ASSERTION }]
         },
         {
+            name: "a property's generated value and fast-check context have no test assertions",
+            code: imported(
+                "test.skip.prop.withContext([arbitrary])('holds', (value, context) => { value.expect(1); context.expect(2); });"
+            ),
+            errors: [{ message: NO_ASSERTION }]
+        },
+        {
             name: 'a test of each row',
             code: imported("it.skip.each([1, 2])('asserts nothing about %i', value => {});"),
             errors: [{ message: NO_ASSERTION }]
@@ -123,6 +130,9 @@ tester.run('no-standalone-expect', plugin.rules['no-standalone-expect'], {
     valid: [
         imported("it('asserts', () => { expect(1).toBe(1); });"),
         imported("it.prop([arbitrary])('asserts', value => { expect(value).toBe(value); });"),
+        imported(
+            "it.prop.withContext([arbitrary])('asserts', (value, { signal }) => { expect(signal).toBeDefined(); });"
+        ),
         imported("it.each([1])('asserts %i', value => { expect(value).toBe(1); });"),
         imported("it.for`a\n${1}`('asserts $a', ({ a }) => { expect(a).toBe(1); });"),
         imported("it.fails('fails', () => { expect.soft(1).toBe(2); });"),

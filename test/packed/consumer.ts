@@ -49,7 +49,7 @@ describe('sum', () => {
 });
 `;
 
-/** The README's property test */
+/** The README's property test with only the generated values */
 const SORT_TEST = `import { expect } from 'hypotes';
 import { fc, it } from 'hypotes/fast-check';
 
@@ -59,6 +59,20 @@ it.prop([fc.array(fc.integer())])('sorts in order', values => {
         expect(sorted[index - 1]).toBeLessThanOrEqual(sorted[index]);
     }
 });
+`;
+
+/** The README's property test with fast-check's execution context */
+const DELAY_TEST = `import { setTimeout as delay } from 'node:timers/promises';
+import { expect } from 'hypotes';
+import { fc, it } from 'hypotes/fast-check';
+
+it.prop.withContext([fc.string()], { plugins: [fc.timeout(1000)] })(
+    'resolves with the value after a delay',
+    async (value, { signal }) => {
+        const result = await delay(1, value, { signal });
+        expect(result).toBe(value);
+    }
+);
 `;
 
 /** The module that the README's mock replaces a function of */
@@ -208,6 +222,7 @@ beforeAll(() => {
 
     properties = createConsumer('properties', tarball, ['fast-check']);
     writeFileSync(join(properties, 'test/sort.test.ts'), SORT_TEST);
+    writeFileSync(join(properties, 'test/delay.test.ts'), DELAY_TEST);
 });
 
 describe('the installed package, without its optional peer dependencies', () => {
@@ -298,6 +313,13 @@ describe('the installed package, with oxc-parser and magic-string', () => {
 describe('the installed package, with fast-check', () => {
     it('runs a property with hypotes/fast-check', () => {
         const stdout = node(properties, ['--test', 'test/sort.test.ts']);
+
+        expect(stdout).toContain('ℹ pass 1\n');
+        expect(stdout).toContain('ℹ fail 0\n');
+    });
+
+    it('passes the execution context with it.prop.withContext', () => {
+        const stdout = node(properties, ['--test', 'test/delay.test.ts']);
 
         expect(stdout).toContain('ℹ pass 1\n');
         expect(stdout).toContain('ℹ fail 0\n');

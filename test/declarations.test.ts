@@ -170,6 +170,8 @@ describe('declarations', () => {
         'prop ran 7 times',
         'prop passes only the generated values',
         'prop takes a record',
+        'prop.withContext passes the context after a record',
+        'prop.withContext lets the predicate stop on timeout',
         'prop accepts a promise from a regular function',
         'prop awaits a callable thenable',
         'each is on the property API too, 1'
@@ -184,7 +186,8 @@ describe('declarations', () => {
         'runIf skips if false',
         'options before the function apply',
         'describe.skip skips',
-        'skip.prop skips'
+        'skip.prop skips',
+        'skip.prop.withContext skips'
     ])('should skip "%s"', title => {
         expect(resultOf(title)).toMatchObject({ skipped: true });
     });
@@ -202,6 +205,10 @@ describe('declarations', () => {
         ['options after the function throw, as in Vitest 4', OPTIONS_AFTER_FUNCTION],
         ['options after the function of each row throw', OPTIONS_AFTER_FUNCTION],
         ['two functions throw, as in Vitest', 'TypeError: Cannot use two functions as arguments'],
+        [
+            'prop.withContext times out a pending predicate',
+            'Property timeout: exceeded limit of 10 milliseconds'
+        ],
         ['prop awaits an async predicate', 'Property failed'],
         ['prop fails on a rejected promise', 'expected 0 to be less than 0'],
         ['prop awaits plugins for a synchronous predicate', 'plugin rejected'],
@@ -229,7 +236,11 @@ describe('declarations', () => {
         ['each takes a table, 1 + 2 is 3', "`('each takes a table, $a + $b is $sum'"],
         ['skip skips', "it.skip('skip skips'"],
         ['test is it', "test('test is it'"],
-        ['prop takes parameters', 'property.prop([fc.nat()], { numRuns: 7 })(']
+        ['prop takes parameters', 'property.prop([fc.nat()], { numRuns: 7 })('],
+        [
+            'prop.withContext passes the context after a record',
+            'property.prop.withContext({ count: fc.nat() })('
+        ]
     ])('should report "%s" where the test file declares it', (title, declaration) => {
         expect(resultOf(title)).toMatchObject({ file: DECLARATIONS, line: lineOf(declaration) });
     });

@@ -4,11 +4,11 @@
 // `it` or `test` from hypotes, its fast-check subpath or node:test, and a
 // describe block is a call of `describe` or `suite` from them, through any of
 // their variants, such as `it.only`, and of the functions that `it.each()`,
-// `it.for()`, `it.prop()`, `it.skipIf()` and `it.runIf()` return, and that
-// `it.each` and `it.for` return for a table in a template literal. An
-// assertion is a call of hypotes' `expect`, `expect.soft` or `expect.poll`,
-// or, to expect-expect, of any function whose name starts with `expect`, or
-// of its `soft` or `poll`, and `vi` is hypotes' `vi`.
+// `it.for()`, `it.prop()`, `it.prop.withContext()`, `it.skipIf()` and
+// `it.runIf()` return, and that `it.each` and `it.for` return for a table
+// in a template literal. An assertion is a call of hypotes' `expect`,
+// `expect.soft` or `expect.poll`, or, to expect-expect, of any function whose
+// name starts with `expect`, or of its `soft` or `poll`. `vi` is hypotes' `vi`.
 //
 // They find what oxlint's do, with these differences. TypeScript checks the
 // types of arguments, such as a title's, so the rules don't. They take no
@@ -312,6 +312,24 @@ function declarationOf(
     return { call, kind, name: imported.name, members };
 }
 
+/** The factory of a declaration, `prop` for both forms of a property. */
+function factoryOf(call: CallExpression): StaticMemberExpression | undefined {
+    const { callee } = call;
+    if (!isStaticMember(callee)) {
+        return undefined;
+    }
+    if (FACTORIES.has(callee.property.name)) {
+        return callee;
+    }
+
+    const { object } = callee;
+    return callee.property.name === 'withContext' &&
+        isStaticMember(object) &&
+        object.property.name === 'prop'
+        ? object
+        : undefined;
+}
+
 /**
  * What a call's callee declares through: `it` for `it()`, `it.skip()`,
  * `it.each(rows)()`, `` it.each`table`() `` and `it.skipIf(condition).only()`.
@@ -324,12 +342,13 @@ function declarerOf(
     let target: Node = callee;
 
     for (;;) {
-        if (
-            target.type === 'CallExpression' &&
-            isNamedMember(target.callee, FACTORIES)
-        ) {
-            members?.push(target.callee);
-            target = target.callee.object;
+        if (target.type === 'CallExpression') {
+            const factory = factoryOf(target);
+            if (factory == null) {
+                return target;
+            }
+            members?.push(factory);
+            target = factory.object;
         } else if (
             target.type === 'TaggedTemplateExpression' &&
             isNamedMember(target.tag, TABLE_FACTORIES)
@@ -469,8 +488,8 @@ function contextIndex(
         return undefined;
     }
 
-    // `.each` and `.prop` pass only the values of a row or of a property, and
-    // `.for` passes the context after its row
+    // Of these, only `.for` passes the test context, after its row.
+    // The context of `.prop.withContext` is fast-check's.
     for (const member of members) {
         switch (member.property.name) {
             case 'each':

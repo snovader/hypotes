@@ -263,7 +263,7 @@ describe('properties', () => {
         expect(runs).toBe(7);
     });
 
-    property.prop([fc.nat(), fc.string()])(
+    property.prop([fc.nat(), fc.string()], { plugins: [fc.timeout(1000)] })(
         'prop passes only the generated values',
         (...values) => {
             expect(values).toEqual([expect.any(Number), expect.any(String)]);
@@ -277,6 +277,39 @@ describe('properties', () => {
             expect([typeof count, typeof text]).toEqual(['number', 'string']);
         }
     );
+
+    property.prop.withContext({ count: fc.nat() })(
+        'prop.withContext passes the context after a record',
+        ({ count }, context) => {
+            expect(count).toBeGreaterThanOrEqual(0);
+            expect(context).not.toBeNull();
+            expect(context).toBeTypeOf('object');
+        }
+    );
+
+    let cancelled = false;
+    property.prop.withContext([fc.string(), fc.nat()], {
+        examples: [['abc', 1]],
+        endOnFailure: true,
+        plugins: [fc.timeout(10)]
+    })(
+        'prop.withContext times out a pending predicate',
+        (text, index, { signal }) => {
+            expect(text[index]).toBe('b');
+            expect(signal?.aborted).toBe(false);
+
+            return new Promise<void>(resolve => {
+                signal?.addEventListener('abort', () => {
+                    cancelled = true;
+                    resolve();
+                });
+            });
+        }
+    );
+
+    it('prop.withContext lets the predicate stop on timeout', () => {
+        expect(cancelled).toBe(true);
+    });
 
     // Fails, which it wouldn't if the assertion ran after the property
     property.prop([fc.nat()])('prop awaits an async predicate', async count => {
@@ -338,6 +371,13 @@ describe('properties', () => {
     property.skip.prop([fc.nat()])('skip.prop skips', () => {
         expect('ran').toBe('skipped');
     });
+
+    property.skip.prop.withContext([fc.nat()])(
+        'skip.prop.withContext skips',
+        () => {
+            expect('ran').toBe('skipped');
+        }
+    );
 
     property.each([1])('each is on the property API too, %i', value => {
         expect(value).toBe(1);
