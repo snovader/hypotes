@@ -81,8 +81,9 @@ function assertProperty(
         args.pop();
         const result = predicate(...args);
 
-        // fast-check takes a Promise, while .prop also accepts thenables.
-        return result == null || typeof result === 'boolean'
+        // fast-check types async results as Promise. Its typeof check
+        // misses callable thenables and tries to read .then on null.
+        return result === undefined || typeof result === 'boolean'
             ? result
             : Promise.resolve(result);
     });

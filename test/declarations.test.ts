@@ -171,6 +171,7 @@ describe('declarations', () => {
         'prop passes only the generated values',
         'prop takes a record',
         'prop accepts a promise from a regular function',
+        'prop awaits a callable thenable',
         'each is on the property API too, 1'
     ])('should run and pass "%s"', title => {
         expect(resultOf(title)).toMatchObject({ passed: true, skipped: false, todo: false });
@@ -204,7 +205,8 @@ describe('declarations', () => {
         ['prop awaits an async predicate', 'Property failed'],
         ['prop fails on a rejected promise', 'expected 0 to be less than 0'],
         ['prop awaits plugins for a synchronous predicate', 'plugin rejected'],
-        ['prop fails on false', 'Property failed']
+        ['prop fails on false', 'Property failed'],
+        ['prop fails on null', 'Property failed by returning false']
     ])('should fail "%s"', (title, message) => {
         const result = resultOf(title);
 

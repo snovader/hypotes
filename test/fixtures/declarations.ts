@@ -292,6 +292,20 @@ describe('properties', () => {
         }
     );
 
+    property.prop([fc.nat()], { numRuns: 1 })(
+        'prop awaits a callable thenable',
+        count => {
+            expect.assertions(1);
+            const then: PromiseLike<void>['then'] = (resolve, reject) => {
+                expect(count).toBeGreaterThanOrEqual(0);
+                return Promise.resolve().then(resolve, reject);
+            };
+
+            // oxlint-disable-next-line unicorn/no-thenable -- A function can implement PromiseLike too
+            return Object.assign(() => count, { then });
+        }
+    );
+
     // oxlint-disable-next-line hypotes/expect-expect -- The predicate resolves to false
     property.prop([fc.nat()], { seed: 42, examples: [[5]] })(
         'prop fails when a promise resolves to false',
@@ -314,6 +328,12 @@ describe('properties', () => {
 
     // oxlint-disable-next-line hypotes/expect-expect -- A predicate fails the property by returning false
     property.prop([fc.nat()])('prop fails on false', count => count < 0);
+
+    // @ts-expect-error -- A JavaScript predicate can return null
+    property.prop([fc.constant(null)])('prop fails on null', value => {
+        expect(value).toBeNull();
+        return value;
+    });
 
     property.skip.prop([fc.nat()])('skip.prop skips', () => {
         expect('ran').toBe('skipped');
