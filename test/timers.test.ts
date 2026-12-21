@@ -44,9 +44,12 @@ async function setTimerAfterPromise(delay: number, callback: () => void): Promis
     setTimeout(callback, delay);
 }
 
-afterEach(() => {
+function restoreTimers(): void {
     vi.useRealTimers();
-});
+}
+
+afterEach(restoreTimers);
+const timerCleanup = { plugins: [fc.afterEach(restoreTimers)] };
 
 describe('vi.useFakeTimers', () => {
     it('should replace the timers and the date, until vi.useRealTimers()', () => {
@@ -140,33 +143,32 @@ describe('vi.useFakeTimers', () => {
 });
 
 describe('advancing fake timers', () => {
-    property.prop([delays, fc.integer({ min: 0, max: 1000 })])(
+    property.prop([delays, fc.integer({ min: 0, max: 1000 })], timerCleanup)(
         'should run the timers that are due, in order, and count the rest',
         (delays, ms) => {
             vi.useFakeTimers();
             const ran = setTimers(delays);
 
             vi.advanceTimersByTime(ms);
-            const waiting = vi.getTimerCount();
-            vi.useRealTimers();
 
             const due = delays.filter(delay => delay <= ms).sort((a, b) => a - b);
             expect(ran).toEqual(due);
-            expect(waiting).toBe(delays.length - due.length);
+            expect(vi.getTimerCount()).toBe(delays.length - due.length);
         }
     );
 
-    property.prop([delays])('should run every timer with vi.runAllTimers()', delays => {
-        vi.useFakeTimers();
-        const ran = setTimers(delays);
+    property.prop([delays], timerCleanup)(
+        'should run every timer with vi.runAllTimers()',
+        delays => {
+            vi.useFakeTimers();
+            const ran = setTimers(delays);
 
-        vi.runAllTimers();
-        const waiting = vi.getTimerCount();
-        vi.useRealTimers();
+            vi.runAllTimers();
 
-        expect(ran).toEqual(delays.toSorted((a, b) => a - b));
-        expect(waiting).toBe(0);
-    });
+            expect(ran).toEqual(delays.toSorted((a, b) => a - b));
+            expect(vi.getTimerCount()).toBe(0);
+        }
+    );
 
     it('should move the clock with the timers', () => {
         vi.useFakeTimers({ now: 1000 });
@@ -335,36 +337,32 @@ describe('vi.advanceTimersToNextFrame', () => {
 describe('vi.setSystemTime', () => {
     const timestamp = fc.integer({ min: 0, max: 4_102_444_800_000 });
 
-    property.prop([timestamp, delays])(
+    property.prop([timestamp, delays], timerCleanup)(
         'should set the clock of fake timers, without running them',
         (time, delays) => {
             vi.useFakeTimers();
             const ran = setTimers(delays);
 
             vi.setSystemTime(time);
-            const now = [Date.now(), vi.getMockedSystemTime()?.getTime()];
-            const constructed = new Date().toISOString();
-            vi.useRealTimers();
 
-            expect(now).toEqual([time, time]);
-            expect(constructed).toBe(new Date(time).toISOString());
+            expect(Date.now()).toBe(time);
+            expect(vi.getMockedSystemTime()?.getTime()).toBe(time);
+            expect(new Date().toISOString()).toBe(new real.Date(time).toISOString());
             expect(ran).toEqual([]);
         }
     );
 
-    property.prop([timestamp])('should take a date, or a string of one', time => {
+    property.prop([timestamp], timerCleanup)('should take a date, or a string of one', time => {
         vi.useFakeTimers();
 
         vi.setSystemTime(new real.Date(time));
-        const fromDate = Date.now();
-        vi.setSystemTime(new real.Date(time).toISOString());
-        const fromString = Date.now();
-        vi.useRealTimers();
+        expect(Date.now()).toBe(time);
 
-        expect([fromDate, fromString]).toEqual([time, time]);
+        vi.setSystemTime(new real.Date(time).toISOString());
+        expect(Date.now()).toBe(time);
     });
 
-    property.prop([timestamp, fc.boolean()])(
+    property.prop([timestamp, fc.boolean()], timerCleanup)(
         "should take what has Temporal's epochMilliseconds, with fake timers or without",
         (time, fakeTimers) => {
             if (fakeTimers) {
@@ -372,10 +370,8 @@ describe('vi.setSystemTime', () => {
             }
 
             vi.setSystemTime({ epochMilliseconds: time });
-            const now = Date.now();
-            vi.useRealTimers();
 
-            expect(now).toBe(time);
+            expect(Date.now()).toBe(time);
         }
     );
 

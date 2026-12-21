@@ -7,21 +7,23 @@ const unused = fc.stringMatching(/^[a-z]{1,8}$/).map(name => `hypotes_stub_${nam
 /** A value that an environment variable keeps as it's set, on each platform */
 const value = fc.stringMatching(/^[ -~]{0,16}$/);
 
-afterEach(() => {
+function restoreStubs(): void {
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
-});
+}
+
+afterEach(restoreStubs);
+const stubCleanup = { plugins: [fc.afterEach(restoreStubs)] };
 
 describe('vi.stubGlobal', () => {
-    property.prop([unused, fc.anything(), fc.anything()])(
+    property.prop([unused, fc.anything(), fc.anything()], stubCleanup)(
         'should define a global, until vi.unstubAllGlobals() deletes it',
         (name, first, second) => {
             vi.stubGlobal(name, first);
             vi.stubGlobal(name, second);
-            const stubbed: unknown = Reflect.get(globalThis, name);
-            vi.unstubAllGlobals();
+            expect(Object.is(Reflect.get(globalThis, name), second)).toBe(true);
 
-            expect(Object.is(stubbed, second)).toBe(true);
+            vi.unstubAllGlobals();
             expect(name in globalThis).toBe(false);
         }
     );
@@ -71,15 +73,14 @@ describe('vi.stubGlobal', () => {
 });
 
 describe('vi.stubEnv', () => {
-    property.prop([unused, value, value])(
+    property.prop([unused, value, value], stubCleanup)(
         'should set a variable, until vi.unstubAllEnvs() deletes it',
         (name, first, second) => {
             vi.stubEnv(name, first);
             vi.stubEnv(name, second);
-            const stubbed = process.env[name];
-            vi.unstubAllEnvs();
+            expect(process.env[name]).toBe(second);
 
-            expect(stubbed).toBe(second);
+            vi.unstubAllEnvs();
             expect(name in process.env).toBe(false);
         }
     );
@@ -88,14 +89,17 @@ describe('vi.stubEnv', () => {
         'should leave a variable as it was before its first stub',
         (name, before, stub) => {
             process.env[name] = before;
+            try {
+                vi.stubEnv(name, stub);
+                vi.stubEnv(name, 'again');
 
-            vi.stubEnv(name, stub);
-            vi.stubEnv(name, 'again');
-            vi.unstubAllEnvs();
-            const after = process.env[name];
-            delete process.env[name];
-
-            expect(after).toBe(before);
+                vi.unstubAllEnvs();
+                expect(process.env[name]).toBe(before);
+            } finally {
+                // Undo any stub left by a failure before deleting the value it would restore.
+                restoreStubs();
+                delete process.env[name];
+            }
         }
     );
 
